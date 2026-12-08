@@ -276,7 +276,7 @@ func (r *Resolver) VideoDecoderArgs(profile VideoDecodeProfile) ([]string, error
 		if r.Caps != nil {
 			plat = r.Caps.Platform
 		}
-		args := platform.FFmpegVulkanDeviceInit(choice, plat)
+		args := platform.FFmpegVulkanHWInit(choice, plat)
 		args = append(args,
 			"-hwaccel", "vulkan",
 			"-hwaccel_device", "vk",
