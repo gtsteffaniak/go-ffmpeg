@@ -1131,6 +1131,23 @@ func (s *Service) ExtractSubtitle(ctx context.Context, path string, streamIndex 
 	return out, err
 }
 
+// ExtractSubtitleWindow converts a bounded subtitle interval to WebVTT.
+func (s *Service) ExtractSubtitleWindow(ctx context.Context, path string, streamIndex int, start, duration float64) (string, error) {
+	if err := s.ensureDetected(ctx); err != nil {
+		return "", err
+	}
+	if err := s.require("ExtractSubtitleWindow"); err != nil {
+		return "", err
+	}
+	var out string
+	err := s.runWithClass(ctx, concurrency.SlotDecode, path, func() error {
+		var extractErr error
+		out, extractErr = probe.ExtractSubtitleWindow(ctx, s.runner, path, streamIndex, start, duration)
+		return extractErr
+	})
+	return out, err
+}
+
 // ConvertHEICOptions configures HEIC conversion.
 type ConvertHEICOptions = ops.ConvertHEICOptions
 

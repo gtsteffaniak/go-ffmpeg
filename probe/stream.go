@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -274,9 +276,38 @@ func DetectEmbeddedSubtitles(ctx context.Context, runner *ffexec.Runner, path st
 
 // ExtractSubtitle extracts a subtitle stream to WebVTT text.
 func ExtractSubtitle(ctx context.Context, runner *ffexec.Runner, path string, streamIndex int) (string, error) {
+	return extractSubtitle(ctx, runner, path, streamIndex, false)
+}
+
+// ExtractSubtitleWindow extracts the subtitle cues starting in a bounded media
+// interval. Timestamps are relative to start.
+func ExtractSubtitleWindow(ctx context.Context, runner *ffexec.Runner, path string, streamIndex int, start, duration float64) (string, error) {
+	if streamIndex < 0 || math.IsNaN(start) || math.IsInf(start, 0) ||
+		math.IsNaN(duration) || math.IsInf(duration, 0) || duration <= 0 || math.IsInf(start+duration, 0) {
+		return "", fmt.Errorf("invalid subtitle interval")
+	}
+	manifest, err := ffexec.WriteConcatWindow(path, start, duration)
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(manifest)
+	return extractSubtitle(ctx, runner, manifest, streamIndex, true)
+}
+
+func extractSubtitle(ctx context.Context, runner *ffexec.Runner, path string, streamIndex int, window bool) (string, error) {
 	args := runner.AppendProtocolWhitelistArgs([]string{"-hide_banner", "-nostats"})
+	if window {
+		// The concat demuxer makes times relative to the inpoint. Keep
+		// that clock even when it reads an earlier keyframe for preroll.
+		args = append(args, "-copyts", "-f", "concat", "-safe", "0")
+	}
+	args = append(args, "-i", path)
+	if window {
+		// WebVTT has no negative times. Previously loaded cues can carry
+		// across the boundary in the player with their complete duration.
+		args = append(args, "-ss", "0", "-avoid_negative_ts", "disabled")
+	}
 	args = append(args,
-		"-i", path,
 		"-map", fmt.Sprintf("0:%d", streamIndex),
 		"-c:s", "webvtt",
 		"-f", "webvtt",
