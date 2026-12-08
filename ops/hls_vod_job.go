@@ -300,6 +300,12 @@ func BuildHLSVODFFmpegArgs(runner *ffexec.Runner, caps *capabilities.Capabilitie
 		args = append(args, decodeArgs...)
 		args = append(args, "-fflags", "+discardcorrupt+genpts")
 	}
+	stopSec := vodJobStopDurationSec(opts)
+	if videoCopyPipeline && explicitCopyCuts && stopSec > 0 {
+		// With -copyts, an output -t uses the preserved media timestamps.
+		// Bound the input instead so mid-file jobs read a relative duration.
+		args = append(args, "-t", fmt.Sprintf("%.3f", stopSec))
+	}
 	args = append(args, "-i", opts.Input.URL)
 	args = append(args, "-map", "0:v:0")
 	if !opts.VideoOnly() {
@@ -371,12 +377,8 @@ func BuildHLSVODFFmpegArgs(runner *ffexec.Runner, caps *capabilities.Capabilitie
 			args = append(args, "-tag:v", tag)
 		}
 	}
-	stopSec := vodJobStopDurationSec(opts)
 	if videoCopyPipeline && explicitCopyCuts {
 		args = append(args, "-max_muxing_queue_size", "128")
-		if stopSec > 0 {
-			args = append(args, "-t", fmt.Sprintf("%.3f", stopSec))
-		}
 		args = appendVODCopyExplicitSegmentMuxerArgs(args, opts)
 		return args, nil
 	}
@@ -409,7 +411,7 @@ func BuildHLSVODFFmpegArgs(runner *ffexec.Runner, caps *capabilities.Capabilitie
 	return args, nil
 }
 
-// vodJobStopDurationSec returns the -t output-duration bound that stops a
+// vodJobStopDurationSec returns the relative duration bound that stops a
 // repositioned job on the StopIndex segment boundary, or 0 when unbounded.
 func vodJobStopDurationSec(opts HLSVODJobOptions) float64 {
 	if opts.StopIndex <= opts.StartIndex {
