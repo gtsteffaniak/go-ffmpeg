@@ -221,7 +221,7 @@ func TestExplicitCopySegmentNotReadyUntilNextListed(t *testing.T) {
 	}
 	// List segment 2 as complete.
 	listPath := hlsVODSegmentListPath(dir)
-	if err := os.WriteFile(listPath, []byte("0,0,1,seg/00002.m4s\n"), 0o644); err != nil {
+	if err := os.WriteFile(listPath, []byte("00002.m4s,20.020000,30.029000\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	ready, err = HLSVODExplicitCopySegmentReady(dir, 1, true)
@@ -369,5 +369,22 @@ func TestHLSVODSessionConcurrentRefreshWaitInstallRace(t *testing.T) {
 	if j != nil {
 		j.Cancel()
 		_ = j.Wait()
+	}
+}
+
+func TestHLSVODSegmentListParsesFFmpegCSV(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	data := "00001.m4s,0.000000,20.019000\n\"seg/00002.m4s\",20.020000,30.029000\n00003.m4s,30.030000,"
+	if err := os.WriteFile(hlsVODSegmentListPath(dir), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	indices, err := hlsVODSegmentListIndices(dir)
+	if err != nil || len(indices) != 2 || !indices[1] || !indices[2] {
+		t.Fatalf("indices=%v err=%v", indices, err)
+	}
+	head, err := hlsVODSegmentListHead(dir, 1)
+	if err != nil || head != 3 {
+		t.Fatalf("head=%d err=%v", head, err)
 	}
 }

@@ -1,9 +1,10 @@
 package ops
 
 import (
-	"fmt"
+	"encoding/csv"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -30,14 +31,26 @@ func hlsVODSegmentListIndices(outDir string) (map[int]bool, error) {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		parts := strings.Split(line, ",")
-		if len(parts) == 0 {
+		// FFmpeg's CSV layout is filename,start_time,end_time.
+		// Parse individual records so a partially written final row is ignored.
+		reader := csv.NewReader(strings.NewReader(line))
+		reader.FieldsPerRecord = 3
+		parts, err := reader.Read()
+		if err != nil {
 			continue
 		}
-		fileField := strings.TrimSpace(parts[len(parts)-1])
-		fileField = strings.Trim(fileField, "'\"")
-		var idx int
-		if _, err := fmt.Sscanf(filepath.Base(fileField), "%05d.m4s", &idx); err != nil {
+		if _, err := strconv.ParseFloat(parts[1], 64); err != nil {
+			continue
+		}
+		if _, err := strconv.ParseFloat(parts[2], 64); err != nil {
+			continue
+		}
+		name := filepath.Base(parts[0])
+		if !strings.HasSuffix(name, ".m4s") {
+			continue
+		}
+		idx, err := strconv.Atoi(strings.TrimSuffix(name, ".m4s"))
+		if err != nil || idx < 0 {
 			continue
 		}
 		out[idx] = true
