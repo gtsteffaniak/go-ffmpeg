@@ -53,7 +53,22 @@ func vodCopyKeyframeSeekSec(opts HLSVODJobOptions) float64 {
 func appendVODCopyExplicitSegmentMuxerArgs(args []string, opts HLSVODJobOptions) []string {
 	list := *opts.SegmentList
 	kfSeek := vodCopyKeyframeSeekSec(opts)
+	// StopIndex is exclusive. Never ask the segment muxer to open a
+	// fragment at the stop boundary: input -t can still admit that keyframe
+	// (e.g. because of decode timestamps), leaving a one-frame fragment.
+	if opts.StopIndex > opts.StartIndex && opts.StopIndex < list.Count() {
+		list.Starts = list.Starts[:opts.StopIndex]
+		list.Durations = list.Durations[:opts.StopIndex]
+	}
 	cutTimes := VODCopySegmentCutTimesRel(list, kfSeek, opts.StartIndex)
+	if len(cutTimes) == 0 {
+		// With no explicit cuts, the segment muxer would otherwise fall
+		// back to its default 2s interval. Put the sole cut beyond this
+		// job's planned media end, including any seek/preroll rounding.
+		last := list.Count() - 1
+		end := list.Starts[last] + list.Durations[last]
+		cutTimes = []float64{end + math.Max(1, end)}
+	}
 	timesStr := strings.Trim(strings.Join(floatsToArgStrings(cutTimes), ","), ",")
 
 	args = append(args,
