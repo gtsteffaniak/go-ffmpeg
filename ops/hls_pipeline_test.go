@@ -43,3 +43,35 @@ func TestNeedsFullVideoTranscode(t *testing.T) {
 		t.Fatal("hevc should require transcode")
 	}
 }
+
+func TestAV1VideoCopyOptIn(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		video     string
+		audio     string
+		opts      HLSPipelineOptions
+		remux     bool
+		videoCopy bool
+	}{
+		{name: "default AV1", video: "av1", audio: "dts"},
+		{name: "AV1 DTS", video: "av1", audio: "dts", opts: HLSPipelineOptions{AllowAV1VideoCopy: true}, videoCopy: true},
+		{name: "AV1 AAC", video: "av1", audio: "aac", opts: HLSPipelineOptions{AllowAV1VideoCopy: true}, remux: true},
+		{name: "AV1 silent", video: "av1", opts: HLSPipelineOptions{AllowAV1VideoCopy: true}, remux: true},
+		{name: "forced encode", video: "av1", audio: "dts", opts: HLSPipelineOptions{AllowAV1VideoCopy: true, ForceVideoTranscode: true}},
+		{name: "resize", video: "av1", audio: "aac", opts: HLSPipelineOptions{AllowAV1VideoCopy: true, MaxHeight: 720}},
+		{name: "HEVC unchanged", video: "hevc", audio: "aac", opts: HLSPipelineOptions{AllowAV1VideoCopy: true}},
+		{name: "H264 unchanged", video: "h264", audio: "dts", videoCopy: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			info := probe.StreamInfo{HasVideo: true, VideoCodec: tc.video, AudioCodec: tc.audio, Height: 1080}
+			in := BuildHLSSegmentBuildInput(info, tc.opts)
+			if in.Remux != tc.remux || in.VideoCopy != tc.videoCopy {
+				t.Fatalf("remux=%v videoCopy=%v, want %v/%v", in.Remux, in.VideoCopy, tc.remux, tc.videoCopy)
+			}
+			if NeedsFullVideoTranscode(info, tc.opts) != (!tc.remux && !tc.videoCopy) {
+				t.Fatal("inconsistent full transcode decision")
+			}
+		})
+	}
+}

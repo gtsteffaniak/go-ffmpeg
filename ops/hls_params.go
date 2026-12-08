@@ -38,7 +38,7 @@ type HLSSegmentBuildInput struct {
 // BuildHLSSegmentBuildInput derives remux/copy/transcode flags from stream info and pipeline options.
 func BuildHLSSegmentBuildInput(info probe.StreamInfo, opts HLSPipelineOptions) HLSSegmentBuildInput {
 	fullTranscode := NeedsFullVideoTranscode(info, opts)
-	remux := CanFMP4StreamCopy(info) && !fullTranscode
+	remux := canFMP4StreamCopy(info, opts) && !fullTranscode
 	videoCopy := UseVideoCopy(info, opts)
 	return HLSSegmentBuildInput{
 		Info:      info,
