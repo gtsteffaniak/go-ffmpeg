@@ -316,6 +316,12 @@ func BuildHLSVODFFmpegArgs(runner *ffexec.Runner, caps *capabilities.Capabilitie
 	case opts.VideoCopy:
 		args = append(args, "-c:v", "copy")
 		if !opts.VideoOnly() {
+			if explicitCopyCuts && inputSeek > hlsStartTimeEpsilonSec {
+				// Input seek can land on an earlier GOP (e.g. Matroska cues
+				// indexed by decode timestamps). Copied video must start at
+				// the requested keyframe, like the accurately sought audio.
+				args = append(args, "-copypriorss", "0")
+			}
 			audioFilter := vodAudioResampleFilter(opts.StartSec)
 			args = append(args,
 				"-c:a", "aac",
