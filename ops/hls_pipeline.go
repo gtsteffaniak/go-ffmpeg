@@ -11,6 +11,8 @@ type HLSPipelineOptions struct {
 	// ForceVideoTranscode requires full video re-encode even when stream copy would work.
 	ForceVideoTranscode bool
 	MaxHeight           int
+	// AllowAV1VideoCopy opts in to AV1 fMP4 stream copy when the client supports it.
+	AllowAV1VideoCopy bool
 }
 
 // NeedsFullVideoTranscode reports whether video must be re-encoded.
@@ -21,23 +23,25 @@ func NeedsFullVideoTranscode(info probe.StreamInfo, opts HLSPipelineOptions) boo
 	if opts.MaxHeight > 0 && info.Height > opts.MaxHeight {
 		return true
 	}
-	return !isH264VideoCodec(info.VideoCodec)
+	return !canCopyVideoCodec(info.VideoCodec, opts)
 }
 
-// UseVideoCopy selects H.264 stream-copy with audio transcode (quality preset path).
+// UseVideoCopy selects video stream-copy with audio transcode.
 func UseVideoCopy(info probe.StreamInfo, opts HLSPipelineOptions) bool {
-	if CanFMP4StreamCopy(info) || !CanH264VideoCopy(info) {
+	if !info.HasVideo || NeedsFullVideoTranscode(info, opts) {
 		return false
 	}
-	return !NeedsFullVideoTranscode(info, opts)
+	audio := strings.ToLower(strings.TrimSpace(info.AudioCodec))
+	return audio != "" && audio != "aac"
 }
 
 // CanFMP4StreamCopy reports whether remux to fMP4 is possible.
 func CanFMP4StreamCopy(info probe.StreamInfo) bool {
-	if !info.HasVideo {
-		return false
-	}
-	if !isH264VideoCodec(info.VideoCodec) {
+	return canFMP4StreamCopy(info, HLSPipelineOptions{})
+}
+
+func canFMP4StreamCopy(info probe.StreamInfo, opts HLSPipelineOptions) bool {
+	if !info.HasVideo || !canCopyVideoCodec(info.VideoCodec, opts) {
 		return false
 	}
 	audio := strings.ToLower(info.AudioCodec)
@@ -60,4 +64,8 @@ func isH264VideoCodec(name string) bool {
 	default:
 		return strings.Contains(strings.ToLower(name), "h264")
 	}
+}
+
+func canCopyVideoCodec(name string, opts HLSPipelineOptions) bool {
+	return isH264VideoCodec(name) || (opts.AllowAV1VideoCopy && strings.EqualFold(strings.TrimSpace(name), "av1"))
 }
