@@ -56,11 +56,18 @@ func appendVODCopyExplicitSegmentMuxerArgs(args []string, opts HLSVODJobOptions)
 	cutTimes := VODCopySegmentCutTimesRel(list, kfSeek, opts.StartIndex)
 	timesStr := strings.Trim(strings.Join(floatsToArgStrings(cutTimes), ","), ",")
 
+	// Preserve the common media timeline and packet timestamps
+	// at the inner MP4 muxer as well as the outer segment muxer. Apply
+	// consistently from zero and on resume, only for video-copy + AAC.
+	formatOptions := "movflags=frag_keyframe+empty_moov+default_base_moof+skip_sidx+frag_discont"
+	if opts.VideoCopy && !opts.Remux && !opts.VideoOnly() {
+		formatOptions += ":avoid_negative_ts=disabled"
+	}
 	args = append(args,
 		"-f", "segment",
 		"-segment_format", "mp4",
 		"-segment_header_filename", HLSVODInitFilename,
-		"-segment_format_options", "movflags=frag_keyframe+empty_moov+default_base_moof+skip_sidx+frag_discont",
+		"-segment_format_options", formatOptions,
 		"-segment_start_number", fmt.Sprintf("%d", opts.StartIndex),
 		"-segment_list", HLSVODInternalSegmentListName,
 		"-segment_list_type", "csv",

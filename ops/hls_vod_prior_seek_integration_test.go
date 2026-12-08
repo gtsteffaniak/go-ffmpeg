@@ -114,8 +114,26 @@ func TestHLSVODCopyResumeDropsPriorGOP(t *testing.T) {
 		t.Fatalf("first copied video packet is not the requested source keyframe")
 	}
 	audio := probePackets("a:0", "pipe:0", data)
+	// The common-timeline mode must not rebase a resumed
+	// job to zero. Allow the codec's small reorder/priming offset.
+	if len(video) > 0 && len(audio) > 0 {
+		for _, p := range []packet{video[0], audio[0]} {
+			pts, err := strconv.ParseFloat(p.PTS, 64)
+			if err != nil || math.Abs(pts-list.Starts[1]) > 0.15 {
+				t.Fatalf("resume timestamp %s not anchored near %.3f", p.PTS, list.Starts[1])
+			}
+		}
+	}
 	if len(audio) < 130 {
 		t.Fatalf("first resumed segment lacks continuous audio: %d packets", len(audio))
+	}
+	for i, p := range audio {
+		duration, err := strconv.ParseFloat(p.Duration, 64)
+		// AAC-LC at 48 kHz has 1024 samples per packet. A shortened
+		// final packet is allowed, but a stretched packet is not.
+		if err != nil || duration <= 0 || duration > 1024.0/48000.0+0.001 {
+			t.Fatalf("unexpected AAC duration at packet %d: %s", i, p.Duration)
+		}
 	}
 	for i := 1; i < len(audio); i++ {
 		prev, err1 := strconv.ParseFloat(audio[i-1].PTS, 64)

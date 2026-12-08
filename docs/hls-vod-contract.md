@@ -6,7 +6,7 @@ This document defines the **playlist-local time** model for browser MSE playback
 
 - hls.js maps fMP4 fragments by **playlist position**, not by absolute decode timestamps from a growing EVENT playlist.
 - The host serves a **synthetic full-length VOD media playlist** (`#EXT-X-PLAYLIST-TYPE:VOD`, `#EXT-X-ENDLIST`) built from probe data, independent of encode progress.
-- ffmpeg jobs write numbered `seg/%05d.m4s` fragments with `-output_ts_offset` and `-start_number` so muxed output lines up with the playlist index map. **hls.js places fragments by playlist position**; each segment file's fMP4 decode timeline is segment-local (near zero), not an absolute file offset.
+- ffmpeg jobs write numbered `seg/%05d.m4s` fragments with `-output_ts_offset` and `-start_number` so muxed output lines up with the playlist index map. The synthetic playlist defines the media grid; fMP4 timestamps depend on the pipeline. Explicit video-copy jobs with AAC encoding preserve a common media timestamp timeline across restarts rather than rebasing each job to zero.
 - No per-segment `tfdt` rebasing on transcode paths (legacy continuous aligner is not used).
 
 ## Timeline rules
@@ -40,7 +40,7 @@ Segment URI pattern in the host playlist: `seg/%05d.m4s` (see `HLSVODSegmentName
 
 Hosts must not hand-roll mux flags; use `BuildHLSVODFFmpegArgs` / `StartHLSVODSegmentJob`.
 
-### Common (all pipelines)
+### Common HLS muxer path (except explicit-cut copy/remux)
 
 1. `-ss <inputSeek>` **before** `-i` (accurate seek for transcode; keyframe seek for copy).
 2. `-output_ts_offset <StartSec>` — playlist-local anchor for segment `StartIndex` (one constant per job).
@@ -63,6 +63,9 @@ Hosts must not hand-roll mux flags; use `BuildHLSVODFFmpegArgs` / `StartHLSVODSe
 - Video-copy audio: transcode to AAC with the same conservative `aresample=async=1` rule as transcode.
 - Input `-ss` uses the largest keyframe `<= StartSec` on the media timeline; remux jobs add a small forward pad on container time so ffmpeg lands on the intended keyframe.
 - When `HLSVODJobOptions.SegmentList` is set, copy/remux jobs use **explicit** `-f segment -segment_times …` cuts rebased to the keyframe seek so mid-file restarts (`StartIndex > 0`) match the absolute keyframe grid from a from-zero job. Without `SegmentList`, legacy `-f hls` copy mode applies (from-zero only).
+- For explicit video-copy with audio encoding, resumed jobs use output `-copypriorss 0` to avoid copying the preceding GOP while accurate audio seek starts at the requested keyframe. The inner MP4 muxer receives `avoid_negative_ts=disabled` in `-segment_format_options` on every job, including from zero, to preserve packet timing under `-copyts -start_at_zero`. The segment cut times remain relative to the seek; media timestamps do not.
+- AAC priming and video frame reordering can leave small overlaps at job boundaries. Preserve their timing instead of stretching the initial AAC packet to absorb the discrepancy; the browser handles timestamped samples. This does not promise sample-exact gapless playback. Pure remux, video-only, legacy and full-transcode paths retain their existing timestamp behavior.
+- Hosts must invalidate previously generated explicit video-copy/AAC fragments when adopting this timestamp policy; do not mix the previous job-local representation and the common media timeline in one cached generation.
 
 ### Hardware encoders
 

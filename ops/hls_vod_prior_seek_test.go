@@ -46,6 +46,10 @@ func TestExplicitVODCopyDropsPriorSeekPackets(t *testing.T) {
 			if got := strings.Contains(joined, "-copypriorss 0"); got != tc.want {
 				t.Fatalf("copypriorss present=%v want=%v: %s", got, tc.want, joined)
 			}
+			wantCommonTimeline := tc.grid && !tc.remux
+			if got := strings.Contains(joined, "frag_discont:avoid_negative_ts=disabled"); got != wantCommonTimeline {
+				t.Fatalf("inner timestamp preservation=%v want=%v: %s", got, wantCommonTimeline, joined)
+			}
 			if tc.want && strings.Index(joined, "-copypriorss 0") < strings.Index(joined, "-i ") {
 				t.Fatal("copypriorss must be an output option")
 			}
