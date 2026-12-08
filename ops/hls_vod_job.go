@@ -14,6 +14,12 @@ import (
 	ffexec "github.com/gtsteffaniak/go-ffmpeg/exec"
 )
 
+// VODSubtitleOutput is a separate WebVTT output from the same input demuxer.
+type VODSubtitleOutput struct {
+	StreamIndex int
+	Path        string
+}
+
 // HLSVODJobOptions configures a forward-encoding ffmpeg -f hls job for on-demand VOD (Model A).
 // StartIndex and StartSec describe where this job continues on the synthetic playlist timeline.
 type HLSVODJobOptions struct {
@@ -52,7 +58,9 @@ type HLSVODJobOptions struct {
 	// SegmentList enables explicit-cut copy/remux jobs aligned to the synthetic playlist grid.
 	SegmentList *VODSegmentList
 	// Session, when set, registers the job and tracks partial segment output for kill cleanup.
-	Session *HLSVODSession
+	Session               *HLSVODSession
+	SubtitleOutputs       []VODSubtitleOutput
+	subtitleInputManifest string
 }
 
 // VideoOnly reports whether audio is omitted.
@@ -273,7 +281,7 @@ func BuildHLSVODFFmpegArgs(runner *ffexec.Runner, caps *capabilities.Capabilitie
 	if opts.Remux && inputSeek > hlsStartTimeEpsilonSec {
 		inputSeek += vodRemuxInputSeekPadSec
 	}
-	if inputSeek > hlsStartTimeEpsilonSec {
+	if opts.subtitleInputManifest == "" && inputSeek > hlsStartTimeEpsilonSec {
 		args = append(args, "-ss", fmt.Sprintf("%.3f", inputSeek))
 	}
 	if videoCopyPipeline {
@@ -301,12 +309,21 @@ func BuildHLSVODFFmpegArgs(runner *ffexec.Runner, caps *capabilities.Capabilitie
 		args = append(args, "-fflags", "+discardcorrupt+genpts")
 	}
 	stopSec := vodJobStopDurationSec(opts)
-	if videoCopyPipeline && explicitCopyCuts && stopSec > 0 {
+	if opts.subtitleInputManifest == "" && videoCopyPipeline && explicitCopyCuts && stopSec > 0 {
 		// With -copyts, an output -t uses the preserved media timestamps.
 		// Bound the input instead so mid-file jobs read a relative duration.
 		args = append(args, "-t", fmt.Sprintf("%.3f", stopSec))
 	}
-	args = append(args, "-i", opts.Input.URL)
+	if opts.subtitleInputManifest != "" {
+		if videoCopyPipeline && explicitCopyCuts {
+			// The concat demuxer rebases to its inpoint. Restore the original
+			// media offset used by the explicit-cut copy pipeline.
+			args = append(args, "-itsoffset", fmt.Sprintf("%.6f", inputSeek-opts.InputStartTimeSec))
+		}
+		args = append(args, "-f", "concat", "-safe", "0", "-i", opts.subtitleInputManifest)
+	} else {
+		args = append(args, "-i", opts.Input.URL)
+	}
 	args = append(args, "-map", "0:v:0")
 	if !opts.VideoOnly() {
 		args = append(args, "-map", "0:a:0?")
@@ -380,7 +397,7 @@ func BuildHLSVODFFmpegArgs(runner *ffexec.Runner, caps *capabilities.Capabilitie
 	if videoCopyPipeline && explicitCopyCuts {
 		args = append(args, "-max_muxing_queue_size", "128")
 		args = appendVODCopyExplicitSegmentMuxerArgs(args, opts)
-		return args, nil
+		return appendVODSubtitleOutputs(args, opts, 0), nil
 	}
 	if videoCopyPipeline {
 		args = appendHLSVODOutputTimestampArgs(args, opts.StartSec)
@@ -408,7 +425,22 @@ func BuildHLSVODFFmpegArgs(runner *ffexec.Runner, caps *capabilities.Capabilitie
 		args = append(args, "-hls_segment_options", "movflags=+frag_discont+skip_sidx")
 	}
 	args = append(args, HLSVODInternalPlaylistName)
-	return args, nil
+	offset := opts.StartSec
+	if videoCopyPipeline && opts.subtitleInputManifest == "" {
+		offset = 0 // copy jobs retain media timestamps
+	}
+	return appendVODSubtitleOutputs(args, opts, offset), nil
+}
+
+func appendVODSubtitleOutputs(args []string, opts HLSVODJobOptions, offset float64) []string {
+	for _, output := range opts.SubtitleOutputs {
+		args = append(args, "-map", fmt.Sprintf("0:%d", output.StreamIndex),
+			"-c:s", "webvtt", "-flush_packets", "1",
+			"-avoid_negative_ts", "disabled",
+			"-output_ts_offset", fmt.Sprintf("%.3f", offset),
+			"-f", "webvtt", output.Path)
+	}
+	return args
 }
 
 // vodJobStopDurationSec returns the relative duration bound that stops a
@@ -498,8 +530,21 @@ func StartHLSVODSegmentJob(parent context.Context, runner *ffexec.Runner, caps *
 		return nil, err
 	}
 
+	if duration := vodJobStopDurationSec(opts); duration > 0 && len(opts.SubtitleOutputs) > 0 {
+		seek := HLSInputSeekSec(vodInputSeekMediaSec(opts), opts.InputStartTimeSec)
+		if opts.Remux && seek > hlsStartTimeEpsilonSec {
+			seek += vodRemuxInputSeekPadSec
+		}
+		opts.subtitleInputManifest, err = ffexec.WriteConcatWindow(opts.Input.URL, seek, duration)
+		if err != nil {
+			return nil, err
+		}
+	}
 	args, err := BuildHLSVODFFmpegArgs(runner, caps, opts)
 	if err != nil {
+		if opts.subtitleInputManifest != "" {
+			os.Remove(opts.subtitleInputManifest)
+		}
 		return nil, err
 	}
 
@@ -524,6 +569,9 @@ func StartHLSVODSegmentJob(parent context.Context, runner *ffexec.Runner, caps *
 	}
 	go func() {
 		err := cmd.Run()
+		if opts.subtitleInputManifest != "" {
+			os.Remove(opts.subtitleInputManifest)
+		}
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		} else if err != nil {
