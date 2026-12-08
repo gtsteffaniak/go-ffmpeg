@@ -53,14 +53,36 @@ func vodCopyKeyframeSeekSec(opts HLSVODJobOptions) float64 {
 func appendVODCopyExplicitSegmentMuxerArgs(args []string, opts HLSVODJobOptions) []string {
 	list := *opts.SegmentList
 	kfSeek := vodCopyKeyframeSeekSec(opts)
+	// StopIndex is exclusive. Never ask the segment muxer to open a
+	// fragment at the stop boundary: input -t can still admit that keyframe
+	// (e.g. because of decode timestamps), leaving a one-frame fragment.
+	if opts.StopIndex > opts.StartIndex && opts.StopIndex < list.Count() {
+		list.Starts = list.Starts[:opts.StopIndex]
+		list.Durations = list.Durations[:opts.StopIndex]
+	}
 	cutTimes := VODCopySegmentCutTimesRel(list, kfSeek, opts.StartIndex)
+	if len(cutTimes) == 0 {
+		// With no explicit cuts, the segment muxer would otherwise fall
+		// back to its default 2s interval. Put the sole cut beyond this
+		// job's planned media end, including any seek/preroll rounding.
+		last := list.Count() - 1
+		end := list.Starts[last] + list.Durations[last]
+		cutTimes = []float64{end + math.Max(1, end)}
+	}
 	timesStr := strings.Trim(strings.Join(floatsToArgStrings(cutTimes), ","), ",")
 
+	// Preserve the common media timeline and packet timestamps
+	// at the inner MP4 muxer as well as the outer segment muxer. Apply
+	// consistently from zero and on resume, only for video-copy + AAC.
+	formatOptions := "movflags=frag_keyframe+empty_moov+default_base_moof+skip_sidx+frag_discont"
+	if opts.VideoCopy && !opts.Remux && !opts.VideoOnly() {
+		formatOptions += ":avoid_negative_ts=disabled"
+	}
 	args = append(args,
 		"-f", "segment",
 		"-segment_format", "mp4",
 		"-segment_header_filename", HLSVODInitFilename,
-		"-segment_format_options", "movflags=frag_keyframe+empty_moov+default_base_moof+skip_sidx+frag_discont",
+		"-segment_format_options", formatOptions,
 		"-segment_start_number", fmt.Sprintf("%d", opts.StartIndex),
 		"-segment_list", HLSVODInternalSegmentListName,
 		"-segment_list_type", "csv",
