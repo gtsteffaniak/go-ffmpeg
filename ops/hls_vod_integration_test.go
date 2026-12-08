@@ -291,3 +291,63 @@ func BenchmarkHLSVODCopySeekToTail(b *testing.B) {
 		}
 	}
 }
+
+func TestHLSVODBoundedCopyResume(t *testing.T) {
+	ffmpegPath, ffprobePath := integrationFFmpegPaths(t)
+	input := filepath.Join(t.TempDir(), "bounded-copy.mp4")
+	generateIntegrationH264MP4GOP(t, ffmpegPath, input, 36, 72)
+	runner := &ffexec.Runner{FFmpegPath: ffmpegPath, FFprobePath: ffprobePath}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	caps, err := capabilities.Detect(ctx, runner, capabilities.DetectOptions{SkipHWTests: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kf, err := ProbeVideoKeyframeTimes(ctx, runner, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := BuildVODSegmentListKeyframe(36, 4, 0, kf)
+	// The requested duration is shorter than the seek position. Output -t
+	// with -copyts used to create an empty fragment in this case.
+	const startIndex, stopIndex = 3, 5
+	if list.Count() <= stopIndex || list.Starts[startIndex] <= list.Starts[stopIndex]-list.Starts[startIndex] {
+		t.Fatalf("fixture does not exercise a bounded mid-file resume: %+v", list)
+	}
+	for _, remux := range []bool{false, true} {
+		name := "video-copy"
+		if remux {
+			name = "remux"
+		}
+		t.Run(name, func(t *testing.T) {
+			outDir := t.TempDir()
+			opts := HLSVODJobOptions{
+				Input:             InputSource{URL: input, StreamType: probe.StreamFile},
+				OutputDir:         outDir,
+				StartIndex:        startIndex,
+				StopIndex:         stopIndex,
+				StartSec:          list.Starts[startIndex],
+				SegmentSec:        4,
+				Remux:             remux,
+				VideoCopy:         !remux,
+				InputVideoCodec:   "h264",
+				KeyframeSeekTimes: kf,
+				SegmentList:       &list,
+			}
+			job, err := StartHLSVODSegmentJob(ctx, runner, caps, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer job.Cancel()
+			if err := job.Wait(); err != nil {
+				t.Fatal(err)
+			}
+			for i := startIndex; i < stopIndex; i++ {
+				ok, err := HLSVODExplicitCopySegmentReady(outDir, i, false)
+				if err != nil || !ok {
+					t.Fatalf("segment %d not publishable after bounded resume: ready=%v err=%v", i, ok, err)
+				}
+			}
+		})
+	}
+}
