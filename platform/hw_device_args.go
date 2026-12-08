@@ -40,9 +40,10 @@ func FFmpegHWDeviceInit(backend string, choice GPUChoice, plat Info) []string {
 	return nil
 }
 
-// FFmpegVulkanDeviceInit returns ffmpeg arguments to create a Vulkan hwdevice.
-// On Linux a DRM render node is opened first and Vulkan is derived from it (vk@dr).
-func FFmpegVulkanDeviceInit(choice GPUChoice, plat Info) []string {
+// FFmpegVulkanHWInit returns ffmpeg -init_hw_device lines for Vulkan (no -filter_hw_device).
+// Use before -i for Vulkan decode, or prepend to post-input filter args when Vulkan is
+// encode-only. On Linux a DRM render node is opened first and Vulkan is derived (vk@dr).
+func FFmpegVulkanHWInit(choice GPUChoice, plat Info) []string {
 	dev := choice.RenderDevice
 	if dev == "" && plat.Details != nil {
 		dev = plat.Details["render_device"]
@@ -51,19 +52,20 @@ func FFmpegVulkanDeviceInit(choice GPUChoice, plat Info) []string {
 		return []string{
 			"-init_hw_device", "drm=dr:" + dev,
 			"-init_hw_device", "vulkan=vk@dr",
-			"-filter_hw_device", "vk",
 		}
 	}
 	if plat.OS == "windows" && (choice.DeviceID != "" || choice.Name != "") {
 		return []string{
 			"-init_hw_device", fmt.Sprintf("vulkan=vk:%d", choice.DXGIIndex),
-			"-filter_hw_device", "vk",
 		}
 	}
-	return []string{
-		"-init_hw_device", "vulkan=vk",
-		"-filter_hw_device", "vk",
-	}
+	return []string{"-init_hw_device", "vulkan=vk"}
+}
+
+// FFmpegVulkanDeviceInit returns init plus -filter_hw_device for standalone smoke encodes.
+func FFmpegVulkanDeviceInit(choice GPUChoice, plat Info) []string {
+	args := FFmpegVulkanHWInit(choice, plat)
+	return append(args, "-filter_hw_device", "vk")
 }
 
 // FFmpegEncoderDeviceArgs returns encoder-scoped device arguments (after -i, before -c:v).

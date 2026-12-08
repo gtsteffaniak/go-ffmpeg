@@ -215,6 +215,41 @@ func TestBuildHLSVODFFmpegArgsNVENC(t *testing.T) {
 	}
 }
 
+func TestBuildHLSVODFFmpegArgsVulkan(t *testing.T) {
+	t.Parallel()
+	caps := swH264Caps()
+	caps.Platform.Details = map[string]string{"render_device": "/dev/dri/renderD128"}
+	caps.Encoders["h264_vulkan"] = capabilities.EncoderCapability{Name: "h264_vulkan", Compiled: true, Available: true, Kind: "vulkan"}
+	caps.Filters["scale_vulkan"] = true
+	h264 := caps.CodecMatrix[capabilities.CodecH264]
+	h264.Hardware = map[capabilities.AccelType]string{capabilities.AccelVulkan: "h264_vulkan"}
+	h264.Preferred = capabilities.EncoderSelection{Encoder: "h264_vulkan", Accel: capabilities.AccelVulkan, Kind: "vulkan"}
+	caps.CodecMatrix[capabilities.CodecH264] = h264
+
+	runner := &ffexec.Runner{FFmpegPath: "/usr/bin/ffmpeg"}
+	opts := HLSVODJobOptions{
+		Input:      InputSource{URL: "/media/clip.mkv"},
+		OutputDir:  "/cache/vod",
+		StartIndex: 1,
+		StartSec:   4,
+		SegmentSec: 4,
+		MaxHeight:  720,
+		Profile:    encode.VideoProfile{Codec: encode.CodecH264, Accel: capabilities.AccelVulkan},
+		Decode:     encode.VideoDecodeProfile{Codec: capabilities.CodecH264},
+	}
+	args, err := BuildHLSVODFFmpegArgs(runner, caps, opts)
+	if err != nil {
+		t.Fatalf("BuildHLSVODFFmpegArgs: %v", err)
+	}
+	joined := strings.Join(args, " ")
+	if !strings.Contains(joined, "h264_vulkan") {
+		t.Fatalf("expected vulkan encoder: %s", joined)
+	}
+	if strings.Count(joined, "-filter_hw_device") != 1 {
+		t.Fatalf("want exactly one -filter_hw_device in argv: %s", joined)
+	}
+}
+
 func TestBuildHLSVODFFmpegArgsVAAPI(t *testing.T) {
 	t.Parallel()
 	caps := swH264Caps()

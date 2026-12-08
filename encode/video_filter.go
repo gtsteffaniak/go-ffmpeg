@@ -131,7 +131,7 @@ func (r *Resolver) vulkanVideoFilters(decode VideoDecodeProfile, maxHeight int) 
 	}
 	args := []string{"-filter_hw_device", "vk", "-vf", strings.Join(parts, ",")}
 	if !vkDecode {
-		init := platform.FFmpegVulkanDeviceInit(choice, plat)
+		init := platform.FFmpegVulkanHWInit(choice, plat)
 		args = append(init, args...)
 	}
 	return args, nil

@@ -22,6 +22,7 @@
 
 ### Fixed
 
+- Vulkan HLS transcode no longer passes `-filter_hw_device vk` twice (decode init + filter args or filter init + filter args), which made ffmpeg exit with "Only one filter device can be used."
 - Choosing software-only ("CPU (software)") with the default `VulkanEncoder` auto mode no longer prepends Vulkan or selects `h264_vulkan`. Auto treats software-only as an explicit software choice. `VulkanEncoder: "fallback"` / `"on"` still includes Vulkan as the lowest-priority hardware backend.
 - NVENC prerequisite check no longer reports `nvidia_libs_missing` inside a container on a WSL host just because `/usr/lib/wsl/lib` is absent. The NVIDIA Container Toolkit injects the libraries into the multiarch lib dir, so they are now resolved through the loader cache instead.
 
