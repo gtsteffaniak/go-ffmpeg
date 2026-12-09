@@ -17,6 +17,7 @@ Most FFmpeg wrappers still expect you to know demuxers, bitstream filters, rate-
 - Probe streams, duration, dimensions, subtitles
 - Single-frame capture (JPEG/WebP/PNG) to files or `io.Writer`, plus thumbnail sprite sheets (WebVTT-ready)
 - Transcode, segmented record, live fMP4 to `io.Writer`
+- **Audio extract** (copy or AAC/MP3/Opus/FLAC re-encode) and **HLS VOD download** (archive a playlist to one file)
 - **HLS** for browser playback (on-demand fMP4 segments + continuous disk cache) — Plex/Jellyfin-class depth
 - Timelapse compile
 - Startup **capability detection** (encoders, HW backends, enabled operations)
@@ -127,6 +128,8 @@ Runnable programs under `examples/` (each is `go run ./examples/<name>`):
 | [`examples/hls`](examples/hls) | On-demand fMP4 HLS segment |
 | [`examples/timelapse`](examples/timelapse) | Image sequence → MP4 |
 | [`examples/convert-heic`](examples/convert-heic) | HEIC → JPEG |
+| [`examples/extract-audio`](examples/extract-audio) | Audio stream → standalone audio file |
+| [`examples/download-hls`](examples/download-hls) | HLS VOD playlist → single archive file |
 
 Set `GOFFMPEG_FFMPEG_PATH`, `GOFFMPEG_FFPROBE_PATH`, and `GOFFMPEG_SKIP_HW=1` as needed. See each `main.go` for flags and env vars.
 

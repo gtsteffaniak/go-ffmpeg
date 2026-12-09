@@ -198,12 +198,21 @@ const (
 	StreamHTTP = probe.StreamHTTP
 )
 
+// validateInputHeaders rejects injectable HTTP header values on any
+// InputSource-bearing options before ffmpeg argv is built.
+func (s *Service) validateInputHeaders(in InputSource) error {
+	return probe.ValidateHTTPHeaders(in.UserAgent, in.Headers)
+}
+
 // ProbeStream validates and probes a stream URL.
 func (s *Service) ProbeStream(ctx context.Context, opts ProbeStreamOptions) (StreamInfo, error) {
 	if err := s.ensureDetected(ctx); err != nil {
 		return StreamInfo{}, err
 	}
 	if err := s.require("ProbeStream"); err != nil {
+		return StreamInfo{}, err
+	}
+	if err := probe.ValidateHTTPHeaders(opts.UserAgent, opts.Headers); err != nil {
 		return StreamInfo{}, err
 	}
 	var info StreamInfo
@@ -269,6 +278,9 @@ func (s *Service) Screenshot(ctx context.Context, opts ScreenshotOptions) error 
 		return err
 	}
 	if err := s.require("Screenshot"); err != nil {
+		return err
+	}
+	if err := s.validateInputHeaders(opts.Input); err != nil {
 		return err
 	}
 	return s.runWithClass(ctx, concurrency.SlotDecode, opts.Input.URL, func() error {
@@ -461,6 +473,9 @@ func (s *Service) Transcode(ctx context.Context, opts TranscodeOptions) error {
 	if err := s.require("Transcode"); err != nil {
 		return err
 	}
+	if err := s.validateInputHeaders(opts.Input); err != nil {
+		return err
+	}
 	if err := s.ValidateVideoProfile(opts.Profile); err != nil {
 		return err
 	}
@@ -481,6 +496,9 @@ func (s *Service) SegmentRecord(ctx context.Context, opts SegmentRecordOptions) 
 		return err
 	}
 	if err := s.require("SegmentRecord"); err != nil {
+		return err
+	}
+	if err := s.validateInputHeaders(opts.Input); err != nil {
 		return err
 	}
 	if err := s.ValidateVideoProfile(opts.Profile); err != nil {
@@ -505,6 +523,9 @@ func (s *Service) FMP4StreamCopy(ctx context.Context, w io.Writer, opts FMP4Stre
 	if err := s.require("FMP4StreamCopy"); err != nil {
 		return err
 	}
+	if err := s.validateInputHeaders(opts.Input); err != nil {
+		return err
+	}
 	return s.runWithClass(ctx, concurrency.SlotDecode, opts.Input.URL, func() error {
 		return wrapOp("FMP4StreamCopy", ErrEncodeFailed, ops.FMP4StreamCopy(ctx, s.runner, w, opts))
 	})
@@ -519,6 +540,9 @@ func (s *Service) FMP4Transcode(ctx context.Context, w io.Writer, opts FMP4Trans
 		return err
 	}
 	if err := s.require("FMP4Transcode"); err != nil {
+		return err
+	}
+	if err := s.validateInputHeaders(opts.Input); err != nil {
 		return err
 	}
 	if err := s.ValidateVideoProfile(opts.Profile); err != nil {
@@ -848,6 +872,9 @@ func (s *Service) HLSSegment(ctx context.Context, opts HLSSegmentOptions) ([]byt
 	if err := s.require("HLSSegment"); err != nil {
 		return nil, err
 	}
+	if err := s.validateInputHeaders(opts.Input); err != nil {
+		return nil, err
+	}
 	if err := s.ValidateVideoProfile(opts.Profile); err != nil {
 		return nil, err
 	}
@@ -877,6 +904,9 @@ func (s *Service) HLSInitAndSegment(ctx context.Context, opts HLSSegmentOptions)
 		return nil, nil, err
 	}
 	if err := s.require("HLSSegment"); err != nil {
+		return nil, nil, err
+	}
+	if err := s.validateInputHeaders(opts.Input); err != nil {
 		return nil, nil, err
 	}
 	if !opts.Remux && !opts.VideoCopy {
@@ -911,6 +941,9 @@ func (s *Service) HLSSegmentMedia(ctx context.Context, w io.Writer, opts HLSSegm
 	if err := s.require("HLSSegment"); err != nil {
 		return err
 	}
+	if err := s.validateInputHeaders(opts.Input); err != nil {
+		return err
+	}
 	if !opts.Remux && !opts.VideoCopy {
 		if err := s.ValidateVideoProfile(opts.Profile); err != nil {
 			return err
@@ -932,6 +965,9 @@ func (s *Service) BuildHLSVODFFmpegArgs(opts HLSVODJobOptions) ([]string, error)
 	if err := s.require("HLSVOD"); err != nil {
 		return nil, err
 	}
+	if err := s.validateInputHeaders(opts.Input); err != nil {
+		return nil, err
+	}
 	s.mu.RLock()
 	caps := s.caps
 	runner := s.runner
@@ -945,6 +981,9 @@ func (s *Service) StartHLSVODSegmentJob(ctx context.Context, opts HLSVODJobOptio
 		return nil, err
 	}
 	if err := s.require("HLSVOD"); err != nil {
+		return nil, err
+	}
+	if err := s.validateInputHeaders(opts.Input); err != nil {
 		return nil, err
 	}
 	if !opts.Remux && !opts.VideoCopy {
@@ -989,6 +1028,9 @@ func (s *Service) StartHLSContinuous(ctx context.Context, opts HLSContinuousOpti
 		return nil, err
 	}
 	if err := s.require("HLSContinuous"); err != nil {
+		return nil, err
+	}
+	if err := s.validateInputHeaders(opts.Input); err != nil {
 		return nil, err
 	}
 	if !opts.Remux && !opts.VideoCopy {

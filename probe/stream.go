@@ -28,6 +28,10 @@ type ProbeStreamOptions struct {
 	URL        string
 	StreamType StreamType
 	Timeout    time.Duration
+	// UserAgent and Headers are sent for HTTP/HTTPS/HLS sources (-user_agent /
+	// -headers). Validate with ValidateHTTPHeaders if caller-controlled.
+	UserAgent string
+	Headers   map[string]string
 }
 
 // StreamInfo holds ffprobe results for a stream.
@@ -79,6 +83,7 @@ func ProbeStream(ctx context.Context, runner *ffexec.Runner, opts ProbeStreamOpt
 		)
 	case "hls", "http", "https":
 		args = append(args, "-rw_timeout", "5000000")
+		args = AppendHTTPInputArgs(args, opts.UserAgent, opts.Headers)
 	}
 	args = append(args, opts.URL)
 

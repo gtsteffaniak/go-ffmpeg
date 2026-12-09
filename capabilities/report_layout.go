@@ -31,7 +31,7 @@ var encoderReportGroups = []encoderReportGroup{
 	{
 		Title: "Other encoders",
 		Encoders: []string{
-			"mjpeg", "aac", "libmp3lame",
+			"mjpeg", "aac", "libmp3lame", "libopus", "flac",
 		},
 	},
 }

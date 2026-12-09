@@ -19,6 +19,11 @@ import (
 type InputSource struct {
 	URL        string
 	StreamType probe.StreamType
+	// UserAgent, when set, is passed as ffmpeg -user_agent (HTTP/HTTPS only).
+	UserAgent string
+	// Headers, when set, are passed as ffmpeg -headers (HTTP/HTTPS only).
+	// Values must not contain CR/LF (see ValidateHTTPHeaders).
+	Headers map[string]string
 }
 
 // RTSPInputOptions adds RTSP-specific input flags.
@@ -463,6 +468,10 @@ func ConvertHEIC(ctx context.Context, runner *ffexec.Runner, opts ConvertHEICOpt
 
 func appendInputFlags(args []string, runner *ffexec.Runner, input InputSource, rtsp *RTSPInputOptions, extra *InputExtraFlags) []string {
 	args = runner.AppendProtocolWhitelistArgs(args)
+	switch strings.ToLower(string(input.StreamType)) {
+	case "hls", "http", "https":
+		args = probe.AppendHTTPInputArgs(args, input.UserAgent, input.Headers)
+	}
 	switch strings.ToLower(string(input.StreamType)) {
 	case "rtsp":
 		transport := "tcp"

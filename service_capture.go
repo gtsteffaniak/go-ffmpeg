@@ -44,6 +44,9 @@ func (s *Service) CaptureFrame(ctx context.Context, w io.Writer, opts FrameOptio
 	if err := s.require("CaptureFrame"); err != nil {
 		return err
 	}
+	if err := s.validateInputHeaders(opts.Input); err != nil {
+		return err
+	}
 	s.mu.RLock()
 	caps := s.caps
 	s.mu.RUnlock()
@@ -75,6 +78,9 @@ func (s *Service) CaptureFrameFile(ctx context.Context, path string, opts FrameO
 		return err
 	}
 	if err := s.require("CaptureFrame"); err != nil {
+		return err
+	}
+	if err := s.validateInputHeaders(opts.Input); err != nil {
 		return err
 	}
 	s.mu.RLock()

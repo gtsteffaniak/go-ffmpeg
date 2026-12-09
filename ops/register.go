@@ -23,6 +23,8 @@ func init() {
 	Register(detectSubtitlesOp{})
 	Register(spriteSheetOp{})
 	Register(detectMotionOp{})
+	Register(extractAudioOp{})
+	Register(downloadHLSOp{})
 }
 
 type probeStreamOp struct{}
@@ -194,3 +196,13 @@ func motionDetectRequirements() RequirementSet {
 		Protocols: []string{"file", "tcp"},
 	}
 }
+
+type extractAudioOp struct{}
+
+func (extractAudioOp) Name() string                 { return "ExtractAudio" }
+func (extractAudioOp) Requirements() RequirementSet { return ExtractAudioRequirements() }
+
+type downloadHLSOp struct{}
+
+func (downloadHLSOp) Name() string                 { return "DownloadHLS" }
+func (downloadHLSOp) Requirements() RequirementSet { return DownloadHLSRequirements() }

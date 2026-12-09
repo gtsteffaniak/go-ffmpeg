@@ -492,7 +492,7 @@ func StartHLSVODSegmentJob(parent context.Context, runner *ffexec.Runner, caps *
 	opts.OutputDir = outDir
 	inputURL := vodAbsLocalInputURL(opts.Input.URL)
 	if inputURL != opts.Input.URL {
-		opts.Input = InputSource{URL: inputURL, StreamType: opts.Input.StreamType}
+		opts.Input = InputSource{URL: inputURL, StreamType: opts.Input.StreamType, UserAgent: opts.Input.UserAgent, Headers: opts.Input.Headers}
 	}
 	if err := prepareVODOutputLayout(outDir, &opts); err != nil {
 		return nil, err
