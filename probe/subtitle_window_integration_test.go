@@ -35,13 +35,11 @@ func TestExtractSubtitleWindowBounded(t *testing.T) {
 		"-c:v", "libx264", "-g", "20", "-bf", "3", "-c:a", "ac3", "-c:s", "srt", path); err != nil {
 		t.Fatal(err)
 	}
-	for _, opts := range []SubtitleWindowOptions{{}, {AssumeInterleaved: true}} {
-		content, err := ExtractSubtitleWindowWithOptions(ctx, runner, path, 2, 4.25, 5, opts)
-		if err != nil {
-			t.Fatal(err)
-		}
-		assertSubtitleWindow(t, content)
+	content, err := ExtractSubtitleWindow(ctx, runner, path, 2, 4.25, 5)
+	if err != nil {
+		t.Fatal(err)
 	}
+	assertSubtitleWindow(t, content)
 }
 
 func assertSubtitleWindow(t *testing.T, content string) {
@@ -82,7 +80,22 @@ func TestExtractSubtitleWindowNonInterleaved(t *testing.T) {
 	if err := os.WriteFile(path, reordered, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	content, err := ExtractSubtitleWindow(ctx, runner, path, 2, 4.25, 5)
+	// The moved cue now follows AV packets near 14s. For a window
+	// ending at 13.5s, a short margin misses it. The default margin
+	// recovers it without leaking the 14s cue into the output.
+	content, err := ExtractSubtitleWindowWithOptions(ctx, runner, path, 2, 4.25, 9.25, SubtitleWindowOptions{InterleaveMarginSec: 0.1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(content, "selected cue") {
+		t.Fatalf("fixture did not exercise the interleave cutoff: %s", content)
+	}
+	content, err = ExtractSubtitleWindow(ctx, runner, path, 2, 4.25, 9.25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSubtitleWindow(t, content)
+	content, err = ExtractSubtitleWindowWithOptions(ctx, runner, path, 2, 4.25, 9.25, SubtitleWindowOptions{InterleaveMarginSec: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,4 +136,39 @@ func subtitleWindowFixture(t *testing.T, extra ...string) (context.Context, *ffe
 		t.Fatal(err)
 	}
 	return ctx, runner, path
+}
+
+func TestExtractSubtitleWindowSparse(t *testing.T) {
+	ffmpeg, err := osexec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg not available")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "sparse.mkv")
+	captions := filepath.Join(dir, "captions.srt")
+	if err := os.WriteFile(captions, []byte("1\n00:00:01,000 --> 00:00:01,500\nfirst cue\n\n2\n00:01:59,000 --> 00:01:59,500\nlast cue\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	runner := &ffexec.Runner{FFmpegPath: ffmpeg}
+	if _, err := runner.RunFFmpeg(ctx, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=128x72:r=5:d=120",
+		"-i", captions, "-map", "0:v", "-map", "1:s",
+		"-c:v", "libx264", "-g", "10", "-c:s", "srt", path); err != nil {
+		t.Fatal(err)
+	}
+	content, err := ExtractSubtitleWindow(ctx, runner, path, 1, 2, 12)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(content) != "WEBVTT" {
+		t.Fatalf("expected an empty subtitle window: %s", content)
+	}
+	content, err = ExtractSubtitleWindow(ctx, runner, path, 1, 118, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(content, "00:01.000 --> 00:01.500") || !strings.Contains(content, "last cue") || strings.Contains(content, "first cue") {
+		t.Fatalf("unexpected final subtitle window: %s", content)
+	}
 }

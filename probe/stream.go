@@ -279,38 +279,46 @@ func ExtractSubtitle(ctx context.Context, runner *ffexec.Runner, path string, st
 	return extractSubtitle(ctx, runner, path, streamIndex, 0)
 }
 
-// SubtitleWindowOptions controls the subtitle extraction stopping strategy.
+const defaultSubtitleInterleaveMarginSec = 1.0
+
+// SubtitleWindowOptions controls the bounded subtitle extraction read margin.
 type SubtitleWindowOptions struct {
-	// AssumeInterleaved opts into a demuxer-wide outpoint to bound physical
-	// reads. Only enable this for inputs known to be tightly interleaved.
-	// An unrelated stream can otherwise stop the demuxer before an in-window
-	// subtitle packet is read.
-	AssumeInterleaved bool
+	// InterleaveMarginSec extends the demuxer outpoint, not the output
+	// interval. Zero uses the default of one second. A positive finite
+	// value overrides it; negative or non-finite values are invalid.
+	InterleaveMarginSec float64
 }
 
 // ExtractSubtitleWindow extracts cues starting in [start, start+duration),
 // where start is an absolute source timestamp in seconds (including any
 // container start_time). Output timestamps are relative to start; cue end
-// times are preserved. The selected subtitle stream determines completion,
-// so sparse tracks can require reading past the requested interval.
+// times are preserved. A one-second interleave margin extends the demuxer
+// outpoint, avoiding unbounded scans for the next sparse subtitle packet.
+// Packets delayed beyond the margin may still be missed. Seek preroll,
+// probing and container layout can also affect the actual bytes read.
 func ExtractSubtitleWindow(ctx context.Context, runner *ffexec.Runner, path string, streamIndex int, start, duration float64) (string, error) {
 	return ExtractSubtitleWindowWithOptions(ctx, runner, path, streamIndex, start, duration, SubtitleWindowOptions{})
 }
 
-// ExtractSubtitleWindowWithOptions extracts the same interval, with an
-// optional demuxer-wide read bound for known tightly interleaved inputs.
+// ExtractSubtitleWindowWithOptions extracts the same interval with a
+// configurable interleave margin. The output interval is unchanged.
 func ExtractSubtitleWindowWithOptions(ctx context.Context, runner *ffexec.Runner, path string, streamIndex int, start, duration float64, opts SubtitleWindowOptions) (string, error) {
 	if streamIndex < 0 || math.IsNaN(start) || math.IsInf(start, 0) ||
 		math.IsNaN(duration) || math.IsInf(duration, 0) || duration <= 0 || math.IsInf(start+duration, 0) {
 		return "", fmt.Errorf("invalid subtitle interval")
 	}
-	var manifest string
-	var err error
-	if opts.AssumeInterleaved {
-		manifest, err = ffexec.WriteConcatWindow(path, start, duration)
-	} else {
-		manifest, err = ffexec.WriteConcatStart(path, start)
+	margin := opts.InterleaveMarginSec
+	if math.IsNaN(margin) || math.IsInf(margin, 0) || margin < 0 {
+		return "", fmt.Errorf("invalid subtitle interleave margin")
 	}
+	if margin == 0 {
+		margin = defaultSubtitleInterleaveMarginSec
+	}
+	readDuration := duration + margin
+	if math.IsInf(readDuration, 0) || math.IsInf(start+readDuration, 0) {
+		return "", fmt.Errorf("invalid subtitle read interval")
+	}
+	manifest, err := ffexec.WriteConcatWindow(path, start, readDuration)
 	if err != nil {
 		return "", err
 	}
@@ -327,8 +335,9 @@ func extractSubtitle(ctx context.Context, runner *ffexec.Runner, path string, st
 	}
 	args = append(args, "-i", path)
 	if duration > 0 {
-		// Bound the selected output rather than stopping at the first
-		// packet of an unrelated stream. Keep complete cue durations.
+		// The manifest extends the read interval to tolerate interleaving
+		// delays. Limit the output to the original window and preserve
+		// complete cue durations.
 		args = append(args, "-ss", "0", "-t", strconv.FormatFloat(duration, 'f', 6, 64), "-avoid_negative_ts", "disabled")
 	}
 	args = append(args,

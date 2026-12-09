@@ -1136,12 +1136,13 @@ type SubtitleWindowOptions = probe.SubtitleWindowOptions
 
 // ExtractSubtitleWindow extracts WebVTT cues starting in the given absolute
 // source timestamp interval, with output timestamps relative to start.
+// Demuxer reads use a one-second interleave margin by default.
 func (s *Service) ExtractSubtitleWindow(ctx context.Context, path string, streamIndex int, start, duration float64) (string, error) {
 	return s.ExtractSubtitleWindowWithOptions(ctx, path, streamIndex, start, duration, SubtitleWindowOptions{})
 }
 
-// ExtractSubtitleWindowWithOptions optionally bounds demuxer reads for
-// inputs known to be tightly interleaved.
+// ExtractSubtitleWindowWithOptions allows callers to override the
+// interleave margin without changing the requested output interval.
 func (s *Service) ExtractSubtitleWindowWithOptions(ctx context.Context, path string, streamIndex int, start, duration float64, opts SubtitleWindowOptions) (string, error) {
 	if err := s.ensureDetected(ctx); err != nil {
 		return "", err
