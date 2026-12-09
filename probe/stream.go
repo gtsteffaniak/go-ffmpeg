@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -274,9 +276,71 @@ func DetectEmbeddedSubtitles(ctx context.Context, runner *ffexec.Runner, path st
 
 // ExtractSubtitle extracts a subtitle stream to WebVTT text.
 func ExtractSubtitle(ctx context.Context, runner *ffexec.Runner, path string, streamIndex int) (string, error) {
+	return extractSubtitle(ctx, runner, path, streamIndex, 0)
+}
+
+const defaultSubtitleInterleaveMarginSec = 1.0
+
+// SubtitleWindowOptions controls the bounded subtitle extraction read margin.
+type SubtitleWindowOptions struct {
+	// InterleaveMarginSec extends the demuxer outpoint, not the output
+	// interval. Zero uses the default of one second. A positive finite
+	// value overrides it; negative or non-finite values are invalid.
+	InterleaveMarginSec float64
+}
+
+// ExtractSubtitleWindow extracts cues starting in [start, start+duration),
+// where start is an absolute source timestamp in seconds (including any
+// container start_time). Output timestamps are relative to start; cue end
+// times are preserved. A one-second interleave margin extends the demuxer
+// outpoint, avoiding unbounded scans for the next sparse subtitle packet.
+// Packets delayed beyond the margin may still be missed. Seek preroll,
+// probing and container layout can also affect the actual bytes read.
+func ExtractSubtitleWindow(ctx context.Context, runner *ffexec.Runner, path string, streamIndex int, start, duration float64) (string, error) {
+	return ExtractSubtitleWindowWithOptions(ctx, runner, path, streamIndex, start, duration, SubtitleWindowOptions{})
+}
+
+// ExtractSubtitleWindowWithOptions extracts the same interval with a
+// configurable interleave margin. The output interval is unchanged.
+func ExtractSubtitleWindowWithOptions(ctx context.Context, runner *ffexec.Runner, path string, streamIndex int, start, duration float64, opts SubtitleWindowOptions) (string, error) {
+	if streamIndex < 0 || math.IsNaN(start) || math.IsInf(start, 0) ||
+		math.IsNaN(duration) || math.IsInf(duration, 0) || duration <= 0 || math.IsInf(start+duration, 0) {
+		return "", fmt.Errorf("invalid subtitle interval")
+	}
+	margin := opts.InterleaveMarginSec
+	if math.IsNaN(margin) || math.IsInf(margin, 0) || margin < 0 {
+		return "", fmt.Errorf("invalid subtitle interleave margin")
+	}
+	if margin == 0 {
+		margin = defaultSubtitleInterleaveMarginSec
+	}
+	readDuration := duration + margin
+	if math.IsInf(readDuration, 0) || math.IsInf(start+readDuration, 0) {
+		return "", fmt.Errorf("invalid subtitle read interval")
+	}
+	manifest, err := ffexec.WriteConcatWindow(path, start, readDuration)
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(manifest)
+	return extractSubtitle(ctx, runner, manifest, streamIndex, duration)
+}
+
+func extractSubtitle(ctx context.Context, runner *ffexec.Runner, path string, streamIndex int, duration float64) (string, error) {
 	args := runner.AppendProtocolWhitelistArgs([]string{"-hide_banner", "-nostats"})
+	if duration > 0 {
+		// The concat demuxer makes times relative to the inpoint. Keep
+		// that clock even when it reads an earlier keyframe for preroll.
+		args = append(args, "-copyts", "-f", "concat", "-safe", "0")
+	}
+	args = append(args, "-i", path)
+	if duration > 0 {
+		// The manifest extends the read interval to tolerate interleaving
+		// delays. Limit the output to the original window and preserve
+		// complete cue durations.
+		args = append(args, "-ss", "0", "-t", strconv.FormatFloat(duration, 'f', 6, 64), "-avoid_negative_ts", "disabled")
+	}
 	args = append(args,
-		"-i", path,
 		"-map", fmt.Sprintf("0:%d", streamIndex),
 		"-c:s", "webvtt",
 		"-f", "webvtt",
