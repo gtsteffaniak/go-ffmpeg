@@ -1131,18 +1131,28 @@ func (s *Service) ExtractSubtitle(ctx context.Context, path string, streamIndex 
 	return out, err
 }
 
-// ExtractSubtitleWindow converts a bounded subtitle interval to WebVTT.
+// SubtitleWindowOptions is re-exported from probe.
+type SubtitleWindowOptions = probe.SubtitleWindowOptions
+
+// ExtractSubtitleWindow extracts WebVTT cues starting in the given absolute
+// source timestamp interval, with output timestamps relative to start.
 func (s *Service) ExtractSubtitleWindow(ctx context.Context, path string, streamIndex int, start, duration float64) (string, error) {
+	return s.ExtractSubtitleWindowWithOptions(ctx, path, streamIndex, start, duration, SubtitleWindowOptions{})
+}
+
+// ExtractSubtitleWindowWithOptions optionally bounds demuxer reads for
+// inputs known to be tightly interleaved.
+func (s *Service) ExtractSubtitleWindowWithOptions(ctx context.Context, path string, streamIndex int, start, duration float64, opts SubtitleWindowOptions) (string, error) {
 	if err := s.ensureDetected(ctx); err != nil {
 		return "", err
 	}
-	if err := s.require("ExtractSubtitleWindow"); err != nil {
+	if err := s.require("ExtractSubtitle"); err != nil {
 		return "", err
 	}
 	var out string
 	err := s.runWithClass(ctx, concurrency.SlotDecode, path, func() error {
 		var extractErr error
-		out, extractErr = probe.ExtractSubtitleWindow(ctx, s.runner, path, streamIndex, start, duration)
+		out, extractErr = probe.ExtractSubtitleWindowWithOptions(ctx, s.runner, path, streamIndex, start, duration, opts)
 		return extractErr
 	})
 	return out, err

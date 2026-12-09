@@ -276,36 +276,60 @@ func DetectEmbeddedSubtitles(ctx context.Context, runner *ffexec.Runner, path st
 
 // ExtractSubtitle extracts a subtitle stream to WebVTT text.
 func ExtractSubtitle(ctx context.Context, runner *ffexec.Runner, path string, streamIndex int) (string, error) {
-	return extractSubtitle(ctx, runner, path, streamIndex, false)
+	return extractSubtitle(ctx, runner, path, streamIndex, 0)
 }
 
-// ExtractSubtitleWindow extracts the subtitle cues starting in a bounded media
-// interval. Timestamps are relative to start.
+// SubtitleWindowOptions controls the subtitle extraction stopping strategy.
+type SubtitleWindowOptions struct {
+	// AssumeInterleaved opts into a demuxer-wide outpoint to bound physical
+	// reads. Only enable this for inputs known to be tightly interleaved.
+	// An unrelated stream can otherwise stop the demuxer before an in-window
+	// subtitle packet is read.
+	AssumeInterleaved bool
+}
+
+// ExtractSubtitleWindow extracts cues starting in [start, start+duration),
+// where start is an absolute source timestamp in seconds (including any
+// container start_time). Output timestamps are relative to start; cue end
+// times are preserved. The selected subtitle stream determines completion,
+// so sparse tracks can require reading past the requested interval.
 func ExtractSubtitleWindow(ctx context.Context, runner *ffexec.Runner, path string, streamIndex int, start, duration float64) (string, error) {
+	return ExtractSubtitleWindowWithOptions(ctx, runner, path, streamIndex, start, duration, SubtitleWindowOptions{})
+}
+
+// ExtractSubtitleWindowWithOptions extracts the same interval, with an
+// optional demuxer-wide read bound for known tightly interleaved inputs.
+func ExtractSubtitleWindowWithOptions(ctx context.Context, runner *ffexec.Runner, path string, streamIndex int, start, duration float64, opts SubtitleWindowOptions) (string, error) {
 	if streamIndex < 0 || math.IsNaN(start) || math.IsInf(start, 0) ||
 		math.IsNaN(duration) || math.IsInf(duration, 0) || duration <= 0 || math.IsInf(start+duration, 0) {
 		return "", fmt.Errorf("invalid subtitle interval")
 	}
-	manifest, err := ffexec.WriteConcatWindow(path, start, duration)
+	var manifest string
+	var err error
+	if opts.AssumeInterleaved {
+		manifest, err = ffexec.WriteConcatWindow(path, start, duration)
+	} else {
+		manifest, err = ffexec.WriteConcatStart(path, start)
+	}
 	if err != nil {
 		return "", err
 	}
 	defer os.Remove(manifest)
-	return extractSubtitle(ctx, runner, manifest, streamIndex, true)
+	return extractSubtitle(ctx, runner, manifest, streamIndex, duration)
 }
 
-func extractSubtitle(ctx context.Context, runner *ffexec.Runner, path string, streamIndex int, window bool) (string, error) {
+func extractSubtitle(ctx context.Context, runner *ffexec.Runner, path string, streamIndex int, duration float64) (string, error) {
 	args := runner.AppendProtocolWhitelistArgs([]string{"-hide_banner", "-nostats"})
-	if window {
+	if duration > 0 {
 		// The concat demuxer makes times relative to the inpoint. Keep
 		// that clock even when it reads an earlier keyframe for preroll.
 		args = append(args, "-copyts", "-f", "concat", "-safe", "0")
 	}
 	args = append(args, "-i", path)
-	if window {
-		// WebVTT has no negative times. Previously loaded cues can carry
-		// across the boundary in the player with their complete duration.
-		args = append(args, "-ss", "0", "-avoid_negative_ts", "disabled")
+	if duration > 0 {
+		// Bound the selected output rather than stopping at the first
+		// packet of an unrelated stream. Keep complete cue durations.
+		args = append(args, "-ss", "0", "-t", strconv.FormatFloat(duration, 'f', 6, 64), "-avoid_negative_ts", "disabled")
 	}
 	args = append(args,
 		"-map", fmt.Sprintf("0:%d", streamIndex),

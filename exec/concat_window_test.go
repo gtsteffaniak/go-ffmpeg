@@ -44,3 +44,22 @@ func TestWriteConcatWindowRejectsInvalidInput(t *testing.T) {
 		}
 	}
 }
+
+func TestWriteConcatStart(t *testing.T) {
+	name, err := WriteConcatStart(filepath.Join(t.TempDir(), "it's a video.mkv"), 14.25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(name)
+	data, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "inpoint 14.250000\n") || strings.Contains(string(data), "outpoint") {
+		t.Fatalf("unexpected concat manifest: %q", data)
+	}
+	if name, err := WriteConcatStart("video.mkv", math.Inf(1)); err == nil {
+		os.Remove(name)
+		t.Fatal("accepted infinite start")
+	}
+}
