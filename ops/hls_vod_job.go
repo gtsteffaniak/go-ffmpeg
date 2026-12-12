@@ -404,7 +404,12 @@ func BuildHLSVODFFmpegArgs(runner *ffexec.Runner, caps *capabilities.Capabilitie
 		"-hls_list_size", "0",
 		"-hls_flags", "temp_file+independent_segments",
 	)
-	if videoCopyPipeline && (opts.StartIndex > 0 || opts.StartSec > hlsStartTimeEpsilonSec) {
+	if !videoCopyPipeline {
+		// Use a common absolute decode timeline from zero and after seeks.
+		// Without negative CTS offsets, movenc can represent the seek offset
+		// as an edit list instead of tfdt; MSE may then apply it twice.
+		args = append(args, "-hls_segment_options", "movflags=+frag_discont+negative_cts_offsets+skip_sidx:use_editlist=0")
+	} else if opts.StartIndex > 0 || opts.StartSec > hlsStartTimeEpsilonSec {
 		args = append(args, "-hls_segment_options", "movflags=+frag_discont+skip_sidx")
 	}
 	args = append(args, HLSVODInternalPlaylistName)
