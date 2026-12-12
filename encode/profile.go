@@ -99,6 +99,13 @@ func (r *Resolver) VideoEncoderArgs(profile VideoProfile) ([]string, error) {
 	}
 
 	opts := profileEncodeOpts(profile)
+	// Hardware-frame encoders consume surfaces, not software pixel formats.
+	switch sel.Accel {
+	case capabilities.AccelVAAPI, capabilities.AccelD3D12:
+		opts.pixFmt = "vaapi"
+	case capabilities.AccelVulkan:
+		opts.pixFmt = "vulkan"
+	}
 
 	switch profile.Codec {
 	case "", CodecH264:
