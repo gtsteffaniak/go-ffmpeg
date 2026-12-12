@@ -25,21 +25,32 @@ const (
 
 // ProbeStreamOptions configures stream probing.
 type ProbeStreamOptions struct {
-	URL        string
-	StreamType StreamType
-	Timeout    time.Duration
+	IncludeVideoCodecString bool // Read v:0 decoder configuration for local browser playback.
+	URL                     string
+	StreamType              StreamType
+	Timeout                 time.Duration
 }
 
 // StreamInfo holds ffprobe results for a stream.
 type StreamInfo struct {
-	IsValid      bool   `json:"isValid"`
-	HasVideo     bool   `json:"hasVideo"`
-	HasAudio     bool   `json:"hasAudio"`
-	VideoCodec   string `json:"videoCodec,omitempty"`
-	AudioCodec   string `json:"audioCodec,omitempty"`
-	VideoBitrate int    `json:"videoBitrate,omitempty"`
-	Width        int    `json:"width,omitempty"`
-	Height       int    `json:"height,omitempty"`
+	VideoCodecString string `json:"videoCodecString,omitempty"`
+	IsValid          bool   `json:"isValid"`
+	HasVideo         bool   `json:"hasVideo"`
+	HasAudio         bool   `json:"hasAudio"`
+	VideoCodec       string `json:"videoCodec,omitempty"`
+	AudioCodec       string `json:"audioCodec,omitempty"`
+	VideoProfile     string `json:"videoProfile,omitempty"`
+	VideoLevel       int    `json:"videoLevel,omitempty"`
+	VideoTag         string `json:"videoTag,omitempty"`
+	ColorTransfer    string `json:"colorTransfer,omitempty"`
+	ColorPrimaries   string `json:"colorPrimaries,omitempty"`
+	AudioProfile     string `json:"audioProfile,omitempty"`
+	AudioBitrate     int    `json:"audioBitrate,omitempty"`
+	Channels         int    `json:"channels,omitempty"`
+	SampleRate       int    `json:"sampleRate,omitempty"`
+	VideoBitrate     int    `json:"videoBitrate,omitempty"`
+	Width            int    `json:"width,omitempty"`
+	Height           int    `json:"height,omitempty"`
 	// PixelFormat is the first video stream's pix_fmt (e.g. yuv420p, yuv420p10le).
 	PixelFormat string `json:"pixelFormat,omitempty"`
 	// FrameRate is r_frame_rate and TimeBase is the stream time_base, both as ffprobe prints them.
@@ -123,6 +134,9 @@ func ProbeStream(ctx context.Context, runner *ffexec.Runner, opts ProbeStreamOpt
 	}
 
 	hasVideoBitrate := applyProbeStreams(&info, result.Streams)
+	if opts.IncludeVideoCodecString && opts.StreamType == StreamFile && info.HasVideo {
+		info.VideoCodecString = probeVideoCodec(pctx, runner, opts.URL, info.VideoCodec)
+	}
 	if info.HasVideo && !hasVideoBitrate && result.Format.BitRate != "" {
 		if br, err := strconv.Atoi(result.Format.BitRate); err == nil {
 			info.VideoBitrate = br
@@ -135,15 +149,22 @@ func ProbeStream(ctx context.Context, runner *ffexec.Runner, opts ProbeStreamOpt
 }
 
 type probeStreamEntry struct {
-	CodecType    string `json:"codec_type"`
-	CodecName    string `json:"codec_name"`
-	BitRate      string `json:"bit_rate"`
-	AvgFrameRate string `json:"avg_frame_rate"`
-	RFrameRate   string `json:"r_frame_rate"`
-	TimeBase     string `json:"time_base"`
-	PixFmt       string `json:"pix_fmt"`
-	Width        int    `json:"width"`
-	Height       int    `json:"height"`
+	Profile        string `json:"profile"`
+	Level          int    `json:"level"`
+	CodecTag       string `json:"codec_tag_string"`
+	ColorTransfer  string `json:"color_transfer"`
+	ColorPrimaries string `json:"color_primaries"`
+	Channels       int    `json:"channels"`
+	SampleRate     string `json:"sample_rate"`
+	CodecType      string `json:"codec_type"`
+	CodecName      string `json:"codec_name"`
+	BitRate        string `json:"bit_rate"`
+	AvgFrameRate   string `json:"avg_frame_rate"`
+	RFrameRate     string `json:"r_frame_rate"`
+	TimeBase       string `json:"time_base"`
+	PixFmt         string `json:"pix_fmt"`
+	Width          int    `json:"width"`
+	Height         int    `json:"height"`
 }
 
 // applyProbeStreams records the first video and first audio stream, matching ffmpeg -map 0:v:0 / 0:a:0.
@@ -156,6 +177,11 @@ func applyProbeStreams(info *StreamInfo, streams []probeStreamEntry) (hasVideoBi
 			}
 			info.HasVideo = true
 			info.VideoCodec = s.CodecName
+			info.VideoProfile = s.Profile
+			info.VideoLevel = s.Level
+			info.VideoTag = s.CodecTag
+			info.ColorTransfer = s.ColorTransfer
+			info.ColorPrimaries = s.ColorPrimaries
 			info.Width = s.Width
 			info.Height = s.Height
 			info.PixelFormat = s.PixFmt
@@ -168,10 +194,15 @@ func applyProbeStreams(info *StreamInfo, streams []probeStreamEntry) (hasVideoBi
 				}
 			}
 		case "audio":
-			info.HasAudio = true
-			if info.AudioCodec == "" {
-				info.AudioCodec = s.CodecName
+			if info.HasAudio {
+				continue
 			}
+			info.HasAudio = true
+			info.AudioCodec = s.CodecName
+			info.AudioProfile = s.Profile
+			info.Channels = s.Channels
+			info.SampleRate, _ = strconv.Atoi(s.SampleRate)
+			info.AudioBitrate, _ = strconv.Atoi(s.BitRate)
 		}
 	}
 	return hasVideoBitrate

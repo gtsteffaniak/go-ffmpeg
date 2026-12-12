@@ -19,6 +19,15 @@ import (
 )
 
 func TestHLSVODTranscodeMidFileTimeline(t *testing.T) {
+	checkTranscodeMidFileTimeline(t, false)
+}
+
+func TestHLSVODAudioCopyMidFileTimeline(t *testing.T) {
+	checkTranscodeMidFileTimeline(t, true)
+}
+
+func checkTranscodeMidFileTimeline(t *testing.T, audioCopy bool) {
+	t.Helper()
 	ffmpegPath, ffprobePath := integrationFFmpegPaths(t)
 	input := filepath.Join(t.TempDir(), "vod.mkv")
 	generateIntegrationH264MKV(t, ffmpegPath, input, 32)
@@ -37,6 +46,7 @@ func TestHLSVODTranscodeMidFileTimeline(t *testing.T) {
 	outDir := t.TempDir()
 
 	opts := HLSVODJobOptions{
+		AudioCopy:  audioCopy,
 		Input:      InputSource{URL: input, StreamType: probe.StreamFile},
 		OutputDir:  outDir,
 		StartIndex: startIndex,

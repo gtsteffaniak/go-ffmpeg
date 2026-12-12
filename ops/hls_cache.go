@@ -50,6 +50,9 @@ func HLSCacheSchemaVersion() string {
 func appendHLSSegmentParams(b *strings.Builder, p HLSSegmentParams) {
 	fmt.Fprintf(b, "remux=%t\n", p.Remux)
 	fmt.Fprintf(b, "videoCopy=%t\n", p.VideoCopy)
+	if p.AudioCopy {
+		b.WriteString("audioCopy=true\n")
+	}
 	fmt.Fprintf(b, "maxH=%d\n", p.MaxHeight)
 	fmt.Fprintf(b, "gop=%d\n", p.GOP)
 	fmt.Fprintf(b, "inputVideoCodec=%s\n", p.InputVideoCodec)

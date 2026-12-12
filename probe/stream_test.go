@@ -78,3 +78,30 @@ func TestExtractSubtitleWindowReadBound(t *testing.T) {
 		}
 	}
 }
+
+func TestFirstPlaybackTracks(t *testing.T) {
+	var info StreamInfo
+	applyProbeStreams(&info, []probeStreamEntry{
+		{CodecType: "video", CodecName: "av1", Profile: "Main", Level: 13, PixFmt: "yuv420p10le", ColorTransfer: "smpte2084", ColorPrimaries: "bt2020"},
+		{CodecType: "audio", CodecName: "dts", Channels: 6, SampleRate: "48000", BitRate: "1509000", Profile: "DTS"},
+		{CodecType: "audio", CodecName: "aac", Channels: 2, SampleRate: "44100"},
+	})
+	if info.VideoLevel != 13 || info.VideoProfile != "Main" || info.ColorTransfer != "smpte2084" || info.ColorPrimaries != "bt2020" || info.AudioProfile != "DTS" || info.AudioCodec != "dts" || info.Channels != 6 || info.SampleRate != 48000 || info.AudioBitrate != 1509000 {
+		t.Fatalf("unexpected stream metadata: %+v", info)
+	}
+}
+
+func TestCodecFromRecord(t *testing.T) {
+	for _, tc := range []struct{ codec, dump, want string }{
+		{"av1", "\n00000000: 810d 4c00 0a0b  ..L...\n", "av01.0.13M.10"},
+		{"hevc", "00000000: 0101 6000 0000 9000 0000 0000 3cf0 00fc  ..", "hvc1.1.6.L60.90"},
+		{"h264", "00000000: 0142 c00c ffe1 0017 6742  ..", "avc1.42C00C"},
+		{"h264", "00000000: 0000 0001  ..", ""},
+		{"hevc", "00000000: 0101 6000", ""},
+		{"av1", "bad dump", ""},
+	} {
+		if got := codecFromRecord(tc.codec, tc.dump); got != tc.want {
+			t.Errorf("%s: got %q want %q", tc.codec, got, tc.want)
+		}
+	}
+}
