@@ -44,7 +44,8 @@ func TestNeedsFullVideoTranscode(t *testing.T) {
 	}
 }
 
-func TestAV1VideoCopyOptIn(t *testing.T) {
+func TestNegotiatedFMP4Copy(t *testing.T) {
+	yes, no := true, false
 	t.Parallel()
 	for _, tc := range []struct {
 		name      string
@@ -55,12 +56,17 @@ func TestAV1VideoCopyOptIn(t *testing.T) {
 		videoCopy bool
 	}{
 		{name: "default AV1", video: "av1", audio: "dts"},
-		{name: "AV1 DTS", video: "av1", audio: "dts", opts: HLSPipelineOptions{AllowAV1VideoCopy: true}, videoCopy: true},
-		{name: "AV1 AAC", video: "av1", audio: "aac", opts: HLSPipelineOptions{AllowAV1VideoCopy: true}, remux: true},
-		{name: "AV1 silent", video: "av1", opts: HLSPipelineOptions{AllowAV1VideoCopy: true}, remux: true},
-		{name: "forced encode", video: "av1", audio: "dts", opts: HLSPipelineOptions{AllowAV1VideoCopy: true, ForceVideoTranscode: true}},
-		{name: "resize", video: "av1", audio: "aac", opts: HLSPipelineOptions{AllowAV1VideoCopy: true, MaxHeight: 720}},
-		{name: "HEVC unchanged", video: "hevc", audio: "aac", opts: HLSPipelineOptions{AllowAV1VideoCopy: true}},
+		{name: "AV1 DTS", video: "av1", audio: "dts", opts: HLSPipelineOptions{VideoSupported: &yes}, videoCopy: true},
+		{name: "AV1 AAC", video: "av1", audio: "aac", opts: HLSPipelineOptions{VideoSupported: &yes}, remux: true},
+		{name: "AV1 silent", video: "av1", opts: HLSPipelineOptions{VideoSupported: &yes}, remux: true},
+		{name: "forced encode", video: "av1", audio: "dts", opts: HLSPipelineOptions{VideoSupported: &yes, ForceVideoTranscode: true}},
+		{name: "resize", video: "av1", audio: "aac", opts: HLSPipelineOptions{VideoSupported: &yes, MaxHeight: 720}},
+		{name: "HEVC accepted", video: "hevc", audio: "aac", opts: HLSPipelineOptions{VideoSupported: &yes}, remux: true},
+		{name: "VP9 Opus", video: "vp9", audio: "opus", opts: HLSPipelineOptions{VideoSupported: &yes, AudioSupported: &yes}, remux: true},
+		{name: "reject AVC", video: "h264", audio: "aac", opts: HLSPipelineOptions{VideoSupported: &no}},
+		{name: "reject AAC", video: "h264", audio: "aac", opts: HLSPipelineOptions{AudioSupported: &no}, videoCopy: true},
+		{name: "reject unsupported mux", video: "theora", audio: "aac", opts: HLSPipelineOptions{VideoSupported: &yes}},
+		{name: "reject DTS mux", video: "h264", audio: "dts", opts: HLSPipelineOptions{AudioSupported: &yes}, videoCopy: true},
 		{name: "H264 unchanged", video: "h264", audio: "dts", videoCopy: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

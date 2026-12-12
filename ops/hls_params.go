@@ -11,6 +11,7 @@ import (
 type HLSSegmentParams struct {
 	Remux     bool
 	VideoCopy bool
+	AudioCopy bool // Preserve audio while encoding video in VOD jobs.
 	Decode    encode.VideoDecodeProfile
 	Profile   encode.VideoProfile
 	MaxHeight int
@@ -30,6 +31,7 @@ type HLSSegmentBuildInput struct {
 	MaxHeight int
 	Remux     bool
 	VideoCopy bool
+	AudioCopy bool // Preserve audio while encoding video in VOD jobs.
 	// Profile and Decode are optional; safe defaults apply when transcode is required.
 	Profile encode.VideoProfile
 	Decode  encode.VideoDecodeProfile
@@ -45,6 +47,8 @@ func BuildHLSSegmentBuildInput(info probe.StreamInfo, opts HLSPipelineOptions) H
 		MaxHeight: opts.MaxHeight,
 		Remux:     remux,
 		VideoCopy: videoCopy,
+		AudioCopy: fullTranscode && !opts.ForceVideoTranscode && (opts.MaxHeight <= 0 || info.Height <= opts.MaxHeight) &&
+			info.HasAudio && opts.AudioSupported != nil && canCopyAudio(info, opts),
 	}
 }
 
@@ -54,6 +58,7 @@ func BuildHLSSegmentParamsFast(in HLSSegmentBuildInput, defaults OnDemandHLSDefa
 	params := HLSSegmentParams{
 		Remux:             in.Remux,
 		VideoCopy:         in.VideoCopy,
+		AudioCopy:         in.AudioCopy,
 		MaxHeight:         in.MaxHeight,
 		GOP:               defaults.DefaultGOP,
 		InputVideoCodec:   in.Info.VideoCodec,

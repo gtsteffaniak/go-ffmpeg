@@ -33,6 +33,7 @@ type HLSVODJobOptions struct {
 	MaxHeight         int
 	Remux             bool
 	VideoCopy         bool
+	AudioCopy         bool // Copy a compatible audio track when encoding video.
 	GOP               int
 	InputVideoCodec   string
 	OmitAudio         bool
@@ -360,7 +361,13 @@ func BuildHLSVODFFmpegArgs(runner *ffexec.Runner, caps *capabilities.Capabilitie
 			args = append(args, "-sc_threshold", "0")
 		}
 		args = append(args, "-force_key_frames", fmt.Sprintf("expr:gte(t,n_forced*%.3f)", segDur))
-		if !opts.VideoOnly() {
+		if !opts.VideoOnly() && opts.AudioCopy {
+			// Discard packets between the preceding video keyframe and the requested seek.
+			if inputSeek > hlsStartTimeEpsilonSec {
+				args = append(args, "-copypriorss:a", "0")
+			}
+			args = append(args, "-c:a", "copy")
+		} else if !opts.VideoOnly() {
 			audioFilter := vodAudioResampleFilter(opts.StartSec)
 			args = append(args,
 				"-c:a", "aac",

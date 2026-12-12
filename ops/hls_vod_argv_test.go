@@ -7,6 +7,7 @@ import (
 	"github.com/gtsteffaniak/go-ffmpeg/capabilities"
 	"github.com/gtsteffaniak/go-ffmpeg/encode"
 	ffexec "github.com/gtsteffaniak/go-ffmpeg/exec"
+	"github.com/gtsteffaniak/go-ffmpeg/probe"
 )
 
 func swH264Caps() *capabilities.Capabilities {
@@ -410,5 +411,36 @@ func TestStartHLSVODSegmentJobRejectsEmptyOutputDir(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "output dir") {
 		t.Fatalf("expected output dir error, got %v", err)
+	}
+}
+
+func TestBuildHLSVODFFmpegArgsTranscodeWithAudioCopy(t *testing.T) {
+	yes, no := true, false
+	info := probe.StreamInfo{HasVideo: true, HasAudio: true, VideoCodec: "hevc", AudioCodec: "aac"}
+	in := BuildHLSSegmentBuildInput(info, HLSPipelineOptions{VideoSupported: &no, AudioSupported: &yes})
+	params := BuildHLSSegmentParamsFast(in, DefaultOnDemandHLSDefaults())
+	if !params.AudioCopy || params.Remux || params.VideoCopy {
+		t.Fatal("expected audio-only copy")
+	}
+	id := HLSCacheIdentity{Params: params}
+	key := HLSCacheFingerprint(id)
+	id.Params.AudioCopy = false
+	if key == HLSCacheFingerprint(id) {
+		t.Fatal("audio paths share cache")
+	}
+	args, err := BuildHLSVODFFmpegArgs(&ffexec.Runner{FFmpegPath: "ffmpeg"}, swH264Caps(), HLSVODJobOptions{
+		Input: InputSource{URL: "clip.mkv"}, OutputDir: "cache", SegmentSec: 4, StartSec: 20, StartIndex: 5,
+		Profile: encode.VideoProfile{Codec: encode.CodecH264}, Decode: encode.VideoDecodeProfile{Codec: capabilities.CodecH264}, AudioCopy: params.AudioCopy,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := strings.Join(args, " ")
+	if !strings.Contains(line, "-copypriorss:a 0") || !strings.Contains(line, "-c:a copy") || strings.Contains(line, "-af ") || strings.Contains(line, "-c:v copy") {
+		t.Fatal(line)
+	}
+	forced := BuildHLSSegmentBuildInput(info, HLSPipelineOptions{AudioSupported: &yes, ForceVideoTranscode: true})
+	if forced.AudioCopy {
+		t.Fatal("forced profile should normalize audio")
 	}
 }
