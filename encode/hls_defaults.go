@@ -20,7 +20,8 @@ func HLSDecodeProfileForOnDemand(info probe.StreamInfo) VideoDecodeProfile {
 		return VideoDecodeProfile{ForceSoftware: true}
 	}
 	return VideoDecodeProfile{
-		Codec: probeVideoCodec(info.VideoCodec),
+		Codec:    probeVideoCodec(info.VideoCodec),
+		BitDepth: hlsInputBitDepth(info.PixelFormat),
 	}
 }
 
@@ -76,6 +77,24 @@ func probeVideoCodec(name string) capabilities.VideoCodec {
 	default:
 		return capabilities.CodecH264
 	}
+}
+
+func hlsInputBitDepth(pixelFormat string) int {
+	for _, depth := range []int{16, 14, 12, 10, 9} {
+		suffix := fmt.Sprint(depth)
+		if strings.HasSuffix(pixelFormat, suffix+"le") || strings.HasSuffix(pixelFormat, suffix+"be") {
+			return depth
+		}
+	}
+	switch pixelFormat {
+	case "p010le", "p010be":
+		return 10
+	case "p012le", "p012be":
+		return 12
+	case "p016le", "p016be":
+		return 16
+	}
+	return 8
 }
 
 func VideoProfileIsEmpty(p VideoProfile) bool {
