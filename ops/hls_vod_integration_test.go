@@ -4,8 +4,10 @@ package ops
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -92,8 +94,53 @@ func TestHLSVODTranscodeMidFileTimeline(t *testing.T) {
 		if err != nil {
 			t.Fatalf("segment %d tfdt: %v", idx, err)
 		}
-		if i == 0 && start > 2.0 {
-			t.Fatalf("first emitted segment %d tfdt start %.3f, want near 0 after mid-file seek", idx, start)
+		want := list.Starts[idx]
+		if math.Abs(start-want) > 0.25 {
+			t.Fatalf("segment %d tfdt start %.3f, want near %.3f", idx, start, want)
+		}
+		// Check both presentation timelines, independently of edit-list
+		// interpretation, using exactly the init + media bytes sent to MSE.
+		combined := filepath.Join(t.TempDir(), "fragment.mp4")
+		if err := os.WriteFile(combined, append(append([]byte(nil), initData...), media...), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var previous map[string]float64
+		for _, ignore := range []string{"0", "1"} {
+			cmd := exec.CommandContext(ctx, ffprobePath, "-v", "error", "-ignore_editlist", ignore,
+				"-show_entries", "stream=codec_type,start_time", "-of", "json", combined)
+			output, err := cmd.Output()
+			if err != nil {
+				t.Fatalf("ffprobe segment %d: %v", idx, err)
+			}
+			var result struct {
+				Streams []struct {
+					CodecType string `json:"codec_type"`
+					StartTime string `json:"start_time"`
+				} `json:"streams"`
+			}
+			if err := json.Unmarshal(output, &result); err != nil {
+				t.Fatal(err)
+			}
+			times := make(map[string]float64)
+			for _, stream := range result.Streams {
+				if stream.CodecType != "video" && stream.CodecType != "audio" {
+					continue
+				}
+				pts, err := strconv.ParseFloat(stream.StartTime, 64)
+				if err != nil || math.IsNaN(pts) || math.Abs(pts-want) > 0.25 {
+					t.Fatalf("segment %d %s ignore_editlist=%s: start %q, want near %.3f", idx, stream.CodecType, ignore, stream.StartTime, want)
+				}
+				times[stream.CodecType] = pts
+			}
+			if len(times) != 2 {
+				t.Fatalf("segment %d: expected video and audio, got %v", idx, times)
+			}
+			for kind, pts := range previous {
+				if math.Abs(times[kind]-pts) > 0.001 {
+					t.Fatalf("segment %d %s depends on edit lists: %.6f vs %.6f", idx, kind, pts, times[kind])
+				}
+			}
+			previous = times
 		}
 	}
 }

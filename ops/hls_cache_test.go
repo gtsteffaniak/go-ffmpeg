@@ -84,7 +84,7 @@ func TestHLSCacheFingerprintChangesOnEncodePath(t *testing.T) {
 
 func TestHLSCacheSchemaVersion(t *testing.T) {
 	t.Parallel()
-	if HLSCacheSchemaVersion() != "v2" {
+	if HLSCacheSchemaVersion() != "v3" {
 		t.Fatalf("schema = %q", HLSCacheSchemaVersion())
 	}
 }

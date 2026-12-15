@@ -52,6 +52,7 @@ func TestBuildHLSVODFFmpegArgsTranscodeMidFile(t *testing.T) {
 		"-start_number 5",
 		"-force_key_frames expr:gte(t,n_forced*4.000)",
 		"-hls_segment_type fmp4",
+		"-hls_segment_options movflags=+frag_discont+negative_cts_offsets+skip_sidx:use_editlist=0",
 		"-hls_segment_filename seg/%05d.m4s",
 		"-hls_flags temp_file+independent_segments",
 		".ffmpeg-vod.m3u8",
@@ -60,7 +61,7 @@ func TestBuildHLSVODFFmpegArgsTranscodeMidFile(t *testing.T) {
 			t.Fatalf("missing %q: %s", want, joined)
 		}
 	}
-	for _, bad := range []string{"-copyts", "max_interleave_delta", "async=192000", "raw/%05d.m4s", "frag_discont"} {
+	for _, bad := range []string{"-copyts", "max_interleave_delta", "async=192000", "raw/%05d.m4s"} {
 		if strings.Contains(joined, bad) {
 			t.Fatalf("unexpected %q in %s", bad, joined)
 		}
@@ -89,6 +90,7 @@ func TestBuildHLSVODFFmpegArgsTranscodeFractionalSegmentSec(t *testing.T) {
 	for _, want := range []string{
 		"-force_key_frames expr:gte(t,n_forced*2.500)",
 		"-hls_time 2.500",
+		"-hls_segment_options movflags=+frag_discont+negative_cts_offsets+skip_sidx:use_editlist=0",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("missing %q: %s", want, joined)

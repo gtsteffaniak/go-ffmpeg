@@ -54,6 +54,7 @@ Hosts must not hand-roll mux flags; use `BuildHLSVODFFmpegArgs` / `StartHLSVODSe
 - Forced keyframes: `-force_key_frames expr:gte(t,n_forced*N)` with `N = segmentSec` (relative to post-seek timeline).
 - `-g` / `-keyint_min` from GOP; `-video_track_timescale 90000` for fMP4.
 - AAC: `-c:a aac -ar 48000 -ac 2 -profile:a aac_low -af aresample=async=1` (add `:first_pts=0` only when `StartSec == 0`).
+- Use `-hls_segment_options movflags=+frag_discont+negative_cts_offsets+skip_sidx:use_editlist=0` for every full-transcode job, including starts at zero. Store the absolute playlist-local offset in fragment timestamps, not in edit lists (which can cause a second offset in MSE). Invalidate earlier cached generations.
 - **Do not** use `-copyts` or post-encode `tfdt` rebasing for transcode VOD jobs.
 - **Do not** use `-max_interleave_delta 0` or huge `aresample=async=192000` windows.
 
@@ -64,7 +65,7 @@ Hosts must not hand-roll mux flags; use `BuildHLSVODFFmpegArgs` / `StartHLSVODSe
 - Input `-ss` uses the largest keyframe `<= StartSec` on the media timeline; remux jobs add a small forward pad on container time so ffmpeg lands on the intended keyframe.
 - When `HLSVODJobOptions.SegmentList` is set, copy/remux jobs use **explicit** `-f segment -segment_times …` cuts rebased to the keyframe seek so mid-file restarts (`StartIndex > 0`) match the absolute keyframe grid from a from-zero job. Without `SegmentList`, legacy `-f hls` copy mode applies (from-zero only).
 - For explicit video-copy with audio encoding, resumed jobs use output `-copypriorss 0` to avoid copying the preceding GOP while accurate audio seek starts at the requested keyframe. The inner MP4 muxer receives `avoid_negative_ts=disabled` in `-segment_format_options` on every job, including from zero, to preserve packet timing under `-copyts -start_at_zero`. The segment cut times remain relative to the seek; media timestamps do not.
-- AAC priming and video frame reordering can leave small overlaps at job boundaries. Preserve their timing instead of stretching the initial AAC packet to absorb the discrepancy; the browser handles timestamped samples. This does not promise sample-exact gapless playback. Pure remux, video-only, legacy and full-transcode paths retain their existing timestamp behavior.
+- AAC priming and video frame reordering can leave small overlaps at job boundaries. Preserve their timing instead of stretching the initial AAC packet to absorb the discrepancy; the browser handles timestamped samples. This does not promise sample-exact gapless playback. Pure remux, video-only copy and legacy copy paths retain their existing timestamp behavior.
 - Hosts must invalidate previously generated explicit video-copy/AAC fragments when adopting this timestamp policy; do not mix the previous job-local representation and the common media timeline in one cached generation.
 
 ### Hardware encoders

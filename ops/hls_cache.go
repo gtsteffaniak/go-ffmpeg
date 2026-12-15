@@ -9,7 +9,7 @@ import (
 	"github.com/gtsteffaniak/go-ffmpeg/encode"
 )
 
-const hlsCacheSchemaVersion = "v2"
+const hlsCacheSchemaVersion = "v3"
 
 // HLSCacheIdentity describes everything that affects on-demand HLS segment bytes.
 type HLSCacheIdentity struct {
