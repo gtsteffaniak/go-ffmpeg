@@ -56,3 +56,31 @@ func TestHWDecodeSmokeArgsVideoToolbox(t *testing.T) {
 		})
 	}
 }
+
+func TestHWDecodeSmokeRejectsSoftwareFallback(t *testing.T) {
+	output := "[hevc] No support for codec hevc profile 1.\n[hevc] Failed setup for format vaapi: hwaccel initialisation returned error."
+	if hardwareDecodeFailure(output) == "" {
+		t.Fatal("software fallback must not be reported as hardware decode")
+	}
+	if hardwareDecodeFailure("frame=3") != "" {
+		t.Fatal("successful decode incorrectly rejected")
+	}
+}
+
+func TestHWDecodeSmokeRequiresFrames(t *testing.T) {
+	if hardwareDecodeProducedFrames("frame=0\nprogress=end\n") {
+		t.Fatal("empty output is not successful decode")
+	}
+	if !hardwareDecodeProducedFrames("frame=3\nprogress=end\n") {
+		t.Fatal("decoded frames not recognized")
+	}
+}
+
+func TestHWDecodeSmokeArgsVAAPIRequireHardwareFrames(t *testing.T) {
+	args := strings.Join(hwDecodeSmokeArgs("hwaccel:vaapi:hevc", "/tmp/test.hevc", "vaapi", "hevc", platform.Info{}), " ")
+	for _, want := range []string{"-xerror", "-progress pipe:1", "-hwaccel_output_format vaapi", "-vf hwdownload,format=nv12"} {
+		if !strings.Contains(args, want) {
+			t.Fatalf("args %q missing %q", args, want)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -113,17 +114,45 @@ func SmokeTestHardwareDecoder(ctx context.Context, runner *ffexec.Runner, decode
 		}
 		return false, formatTestMessages(primary, hints)
 	}
-	for _, pattern := range hwFailurePatterns {
-		if strings.Contains(output, pattern) {
-			kind := decoderKindForName(decoderName)
-			primary, hints := hwTroubleshoot(decoderName, kind, output, plat)
-			if primary == "" {
-				primary = summarizeHWError(output)
-			}
-			return false, formatTestMessages(primary, hints)
+	if hardwareDecodeFailure(output) != "" {
+		kind := decoderKindForName(decoderName)
+		primary, hints := hwTroubleshoot(decoderName, kind, output, plat)
+		if primary == "" {
+			primary = summarizeHWError(output)
 		}
+		return false, formatTestMessages(primary, hints)
+	}
+	if !hardwareDecodeProducedFrames(res.Stdout) {
+		return false, "[runtime] hardware decode smoke test produced no frames"
 	}
 	return true, ""
+}
+
+// A successful process exit does not prove that the hardware decoder was used.
+func hardwareDecodeFailure(output string) string {
+	lower := strings.ToLower(output)
+	for _, pattern := range hwFailurePatterns {
+		if strings.Contains(lower, strings.ToLower(pattern)) {
+			return pattern
+		}
+	}
+	for _, pattern := range []string{"no support for codec", "hwaccel initialisation returned error", "hwaccel initialization returned error", "failed setup for format", "falling back to software", "hardware accelerator failed to decode"} {
+		if strings.Contains(lower, pattern) {
+			return pattern
+		}
+	}
+	return ""
+}
+
+func hardwareDecodeProducedFrames(progress string) bool {
+	for _, line := range strings.Split(progress, "\n") {
+		if value, ok := strings.CutPrefix(strings.TrimSpace(line), "frame="); ok {
+			if n, err := strconv.Atoi(strings.TrimSpace(value)); err == nil && n > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func hwDecodeSmokeArgs(decoderName, bitstream, hwAccel, swCodec string, plat platform.Info) []string {
@@ -133,7 +162,7 @@ func hwDecodeSmokeArgs(decoderName, bitstream, hwAccel, swCodec string, plat pla
 	switch kind {
 	case "nvenc":
 		return []string{
-			"-hide_banner",
+			"-hide_banner", "-xerror", "-nostats", "-progress", "pipe:1",
 			"-c:v", decoderName,
 			"-i", bitstream,
 			"-f", "null", "-",
@@ -144,7 +173,7 @@ func hwDecodeSmokeArgs(decoderName, bitstream, hwAccel, swCodec string, plat pla
 			return nil
 		}
 		return []string{
-			"-hide_banner",
+			"-hide_banner", "-xerror", "-nostats", "-progress", "pipe:1",
 			"-init_hw_device", "qsv=hw",
 			"-c:v", name,
 			"-i", bitstream,
@@ -163,12 +192,14 @@ func hwDecodeSmokeArgs(decoderName, bitstream, hwAccel, swCodec string, plat pla
 			return nil
 		}
 		return []string{
-			"-hide_banner",
+			"-hide_banner", "-xerror", "-nostats", "-progress", "pipe:1",
 			"-init_hw_device", "vaapi=va:" + renderDev,
 			"-hwaccel", hwAccel,
 			"-hwaccel_device", "va",
+			"-hwaccel_output_format", "vaapi",
 			"-c:v", swCodec,
 			"-i", bitstream,
+			"-vf", "hwdownload,format=nv12",
 			"-f", "null", "-",
 		}
 	case "vulkan":
@@ -183,11 +214,12 @@ func hwDecodeSmokeArgs(decoderName, bitstream, hwAccel, swCodec string, plat pla
 		if swCodec == "" {
 			return nil
 		}
-		args := []string{"-hide_banner"}
+		args := []string{"-hide_banner", "-xerror", "-nostats", "-progress", "pipe:1"}
 		args = append(args, platform.FFmpegVulkanDeviceInit(platform.GPUChoice{}, plat)...)
 		args = append(args,
 			"-hwaccel", hwAccel,
 			"-hwaccel_device", "vk",
+			"-hwaccel_output_format", "vulkan",
 			"-c:v", swCodec,
 			"-i", bitstream,
 			"-f", "null", "-",
@@ -206,15 +238,16 @@ func hwDecodeSmokeArgs(decoderName, bitstream, hwAccel, swCodec string, plat pla
 			return nil
 		}
 		return []string{
-			"-hide_banner",
+			"-hide_banner", "-xerror", "-nostats", "-progress", "pipe:1",
 			"-hwaccel", hwAccel,
+			"-hwaccel_output_format", "videotoolbox_vld",
 			"-c:v", swCodec,
 			"-i", bitstream,
 			"-f", "null", "-",
 		}
 	default:
 		return []string{
-			"-hide_banner",
+			"-hide_banner", "-xerror", "-nostats", "-progress", "pipe:1",
 			"-c:v", decoderName,
 			"-i", bitstream,
 			"-f", "null", "-",
