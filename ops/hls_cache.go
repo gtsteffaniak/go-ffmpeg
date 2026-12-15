@@ -63,6 +63,7 @@ func appendVideoDecodeProfile(b *strings.Builder, p encode.VideoDecodeProfile) {
 	fmt.Fprintf(b, "decAccel=%s\n", p.Accel)
 	fmt.Fprintf(b, "decDecoder=%s\n", p.Decoder)
 	fmt.Fprintf(b, "decSw=%t\n", p.ForceSoftware)
+	fmt.Fprintf(b, "decBitDepth=%d\n", p.BitDepth)
 }
 
 func appendVideoProfile(b *strings.Builder, p encode.VideoProfile) {
