@@ -31,8 +31,7 @@ func UseVideoCopy(info probe.StreamInfo, opts HLSPipelineOptions) bool {
 	if !info.HasVideo || NeedsFullVideoTranscode(info, opts) {
 		return false
 	}
-	audio := strings.ToLower(strings.TrimSpace(info.AudioCodec))
-	return audio != "" && audio != "aac"
+	return !canRemuxAudio(info)
 }
 
 // CanFMP4StreamCopy reports whether remux to fMP4 is possible.
@@ -44,8 +43,15 @@ func canFMP4StreamCopy(info probe.StreamInfo, opts HLSPipelineOptions) bool {
 	if !info.HasVideo || !canCopyVideoCodec(info.VideoCodec, opts) {
 		return false
 	}
-	audio := strings.ToLower(info.AudioCodec)
-	return audio == "" || audio == "aac"
+	return canRemuxAudio(info)
+}
+
+// The explicit-cut muxer writes empty_moov before receiving packets.
+// AC-3 and E-AC-3 need packet data to build their MP4 configuration.
+// Keep the same AAC policy for every video codec, even on capable clients.
+func canRemuxAudio(info probe.StreamInfo) bool {
+	audio := strings.ToLower(strings.TrimSpace(info.AudioCodec))
+	return audio == "aac" || (audio == "" && !info.HasAudio)
 }
 
 // CanH264VideoCopy is true when H.264 can be stream-copied and only audio needs transcoding.
@@ -53,8 +59,7 @@ func CanH264VideoCopy(info probe.StreamInfo) bool {
 	if !info.HasVideo || !isH264VideoCodec(info.VideoCodec) {
 		return false
 	}
-	audio := strings.ToLower(strings.TrimSpace(info.AudioCodec))
-	return audio != "" && audio != "aac"
+	return !canRemuxAudio(info)
 }
 
 func isH264VideoCodec(name string) bool {

@@ -75,3 +75,18 @@ func TestAV1VideoCopyOptIn(t *testing.T) {
 		})
 	}
 }
+
+func TestVODAudioPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		codec          string
+		present, remux bool
+	}{
+		{"", false, true}, {"", true, false}, {" AAC ", true, true}, {"ac3", true, false}, {"eac3", true, false}, {"opus", true, false}, {"mp3", true, false}, {"flac", true, false},
+	} {
+		info := probe.StreamInfo{HasVideo: true, VideoCodec: "h264", HasAudio: tc.present, AudioCodec: tc.codec}
+		plan := BuildHLSSegmentBuildInput(info, HLSPipelineOptions{})
+		if plan.Remux != tc.remux || plan.VideoCopy == tc.remux || CanH264VideoCopy(info) != plan.VideoCopy {
+			t.Errorf("audio %q present=%t: %+v", tc.codec, tc.present, plan)
+		}
+	}
+}
