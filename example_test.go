@@ -2,6 +2,7 @@ package ffmpeg_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 
@@ -117,4 +118,18 @@ func ExampleService_ConvertHEIC() {
 	if err != nil {
 		panic(err)
 	}
+}
+
+func ExampleBuildHLSSegmentBuildInput_av1() {
+	info := ffmpeg.StreamInfo{HasVideo: true, VideoCodec: "av1", HasAudio: true, AudioCodec: "ac3"}
+	// Existing v1 callers can opt in for AV1 without enabling other codecs.
+	opts := ffmpeg.HLSPipelineOptions{AllowAV1VideoCopy: true}
+	plan := ffmpeg.BuildHLSSegmentBuildInput(info, opts)
+	fmt.Println(plan.VideoCopy, plan.Remux)
+	info.VideoCodec = "hevc"
+	plan = ffmpeg.BuildHLSSegmentBuildInput(info, opts)
+	fmt.Println(plan.VideoCopy, plan.Remux)
+	// Output:
+	// true false
+	// false false
 }
