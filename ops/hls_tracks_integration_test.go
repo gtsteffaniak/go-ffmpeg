@@ -91,3 +91,21 @@ func checkVODTracks(t *testing.T, video string, encoder []string, audio string, 
 		}
 	}
 }
+
+func TestVODNegotiatedVideoSeek(t *testing.T) {
+	yes := true
+	for _, tc := range []struct {
+		codec   string
+		encoder []string
+	}{
+		{"hevc", []string{"-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "pools=2:log-level=error"}},
+		{"av1", []string{"-c:v", "libaom-av1", "-cpu-used", "8", "-threads", "2"}},
+		{"vp9", []string{"-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8"}},
+	} {
+		for _, audio := range []string{"aac", "eac3"} {
+			t.Run(tc.codec+"/"+audio, func(t *testing.T) {
+				checkVODTracks(t, tc.codec, tc.encoder, audio, HLSPipelineOptions{VideoSupported: &yes})
+			})
+		}
+	}
+}
