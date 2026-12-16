@@ -21,6 +21,8 @@ var KnownEncoders = []struct {
 	{"webp", "native", false},
 	{"aac", "native", false},
 	{"libmp3lame", "software", false},
+	{"libopus", "software", false},
+	{"flac", "native", false},
 	// NVENC
 	{"h264_nvenc", "nvenc", true},
 	{"hevc_nvenc", "nvenc", true},

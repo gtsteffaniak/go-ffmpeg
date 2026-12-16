@@ -112,6 +112,8 @@ var backendLabels = map[string]string{
 	"mjpeg":             "Built-in - Motion JPEG",
 	"aac":               "Built-in - AAC",
 	"libmp3lame":        "Software - LAME (MP3)",
+	"libopus":           "Software - Opus",
+	"flac":              "Built-in - FLAC",
 	"h264_videotoolbox": "VideoToolbox - H.264",
 	"hevc_videotoolbox": "VideoToolbox - HEVC",
 }
@@ -171,6 +173,8 @@ var encoderLabels = map[string]string{
 	"libvpx-vp9": "VP9 — libvpx (software)",
 	"libvvenc":   "HEVC — vvenc (software)",
 	"libmp3lame": "MP3 — LAME (software)",
+	"libopus":    "Opus — libopus (software)",
+	"flac":       "FLAC (built-in)",
 	"mjpeg":      "Motion JPEG (built-in)",
 	"aac":        "AAC (built-in)",
 	// NVENC

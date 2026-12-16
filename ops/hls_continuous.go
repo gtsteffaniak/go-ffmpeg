@@ -180,7 +180,7 @@ func StartHLSContinuous(parent context.Context, runner *ffexec.Runner, caps *cap
 		if abs, absErr := filepath.Abs(inputURL); absErr == nil {
 			inputURL = abs
 		}
-		opts.Input = InputSource{URL: inputURL, StreamType: opts.Input.StreamType}
+		opts.Input = InputSource{URL: inputURL, StreamType: opts.Input.StreamType, UserAgent: opts.Input.UserAgent, Headers: opts.Input.Headers}
 	}
 	if err := prepareContinuousOutputLayout(outDir, opts); err != nil {
 		return nil, err
