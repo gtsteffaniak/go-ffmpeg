@@ -90,3 +90,27 @@ func TestVODAudioPolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestNegotiatedVideoCopy(t *testing.T) {
+	yes, no := true, false
+	for _, codec := range []string{"hevc", "av1", "vp9", "h264"} {
+		info := probe.StreamInfo{HasVideo: true, VideoCodec: codec, Height: 1080, HasAudio: true, AudioCodec: "eac3"}
+		if !BuildHLSSegmentBuildInput(info, HLSPipelineOptions{VideoSupported: &yes}).VideoCopy {
+			t.Errorf("%s must retain video and convert audio", codec)
+		}
+		for _, opts := range []HLSPipelineOptions{
+			{VideoSupported: &no, AllowAV1VideoCopy: true},
+			{VideoSupported: &yes, MaxHeight: 720},
+			{VideoSupported: &yes, ForceVideoTranscode: true},
+		} {
+			if !NeedsFullVideoTranscode(info, opts) {
+				t.Errorf("%s ignored constraint %+v", codec, opts)
+			}
+		}
+	}
+	for _, codec := range []string{"", "theora", "unknown-h264"} {
+		if !NeedsFullVideoTranscode(probe.StreamInfo{HasVideo: true, VideoCodec: codec}, HLSPipelineOptions{VideoSupported: &yes}) {
+			t.Errorf("unexpected copy for %q", codec)
+		}
+	}
+}

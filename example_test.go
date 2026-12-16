@@ -133,3 +133,11 @@ func ExampleBuildHLSSegmentBuildInput_av1() {
 	// true false
 	// false false
 }
+
+func ExampleBuildHLSSegmentBuildInput_videoSupport() {
+	supported := true
+	info := ffmpeg.StreamInfo{HasVideo: true, VideoCodec: "hevc", HasAudio: true, AudioCodec: "eac3"}
+	plan := ffmpeg.BuildHLSSegmentBuildInput(info, ffmpeg.HLSPipelineOptions{VideoSupported: &supported})
+	fmt.Println(plan.VideoCopy, plan.Remux)
+	// Output: true false
+}
