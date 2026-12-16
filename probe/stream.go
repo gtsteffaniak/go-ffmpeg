@@ -28,18 +28,22 @@ type ProbeStreamOptions struct {
 	URL        string
 	StreamType StreamType
 	Timeout    time.Duration
+	// VideoConfigurationOnly selects v:0 of a local file and includes its
+	// fMP4 codec identifier. Audio and other streams are intentionally omitted.
+	VideoConfigurationOnly bool
 }
 
 // StreamInfo holds ffprobe results for a stream.
 type StreamInfo struct {
-	IsValid      bool   `json:"isValid"`
-	HasVideo     bool   `json:"hasVideo"`
-	HasAudio     bool   `json:"hasAudio"`
-	VideoCodec   string `json:"videoCodec,omitempty"`
-	AudioCodec   string `json:"audioCodec,omitempty"`
-	VideoBitrate int    `json:"videoBitrate,omitempty"`
-	Width        int    `json:"width,omitempty"`
-	Height       int    `json:"height,omitempty"`
+	IsValid          bool   `json:"isValid"`
+	HasVideo         bool   `json:"hasVideo"`
+	HasAudio         bool   `json:"hasAudio"`
+	VideoCodecString string `json:"videoCodecString,omitempty"`
+	VideoCodec       string `json:"videoCodec,omitempty"`
+	AudioCodec       string `json:"audioCodec,omitempty"`
+	VideoBitrate     int    `json:"videoBitrate,omitempty"`
+	Width            int    `json:"width,omitempty"`
+	Height           int    `json:"height,omitempty"`
 	// PixelFormat is the first video stream's pix_fmt (e.g. yuv420p, yuv420p10le).
 	PixelFormat string `json:"pixelFormat,omitempty"`
 	// FrameRate is r_frame_rate and TimeBase is the stream time_base, both as ffprobe prints them.
@@ -67,6 +71,13 @@ func ProbeStream(ctx context.Context, runner *ffexec.Runner, opts ProbeStreamOpt
 		"-print_format", "json",
 		"-show_streams",
 		"-show_format",
+	}
+	if opts.VideoConfigurationOnly {
+		if opts.StreamType != StreamFile {
+			return info, fmt.Errorf("video configuration requires a local file")
+		}
+		// Avoid dumping font attachments and cover data from other streams.
+		args = []string{"-v", "error", "-of", "json", "-select_streams", "v:0", "-show_entries", "stream=codec_type,codec_name,profile,level,pix_fmt,width,height,extradata", "-show_data"}
 	}
 	args = runner.AppendProtocolWhitelistArgs(args)
 	switch strings.ToLower(string(opts.StreamType)) {
@@ -123,6 +134,9 @@ func ProbeStream(ctx context.Context, runner *ffexec.Runner, opts ProbeStreamOpt
 	}
 
 	hasVideoBitrate := applyProbeStreams(&info, result.Streams)
+	if opts.VideoConfigurationOnly {
+		info.VideoCodecString = videoIdentifier(result.Streams[0])
+	}
 	if info.HasVideo && !hasVideoBitrate && result.Format.BitRate != "" {
 		if br, err := strconv.Atoi(result.Format.BitRate); err == nil {
 			info.VideoBitrate = br
@@ -135,6 +149,9 @@ func ProbeStream(ctx context.Context, runner *ffexec.Runner, opts ProbeStreamOpt
 }
 
 type probeStreamEntry struct {
+	ExtraData    string `json:"extradata"`
+	Profile      string `json:"profile"`
+	Level        int    `json:"level"`
 	CodecType    string `json:"codec_type"`
 	CodecName    string `json:"codec_name"`
 	BitRate      string `json:"bit_rate"`

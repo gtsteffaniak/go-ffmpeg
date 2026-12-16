@@ -141,3 +141,16 @@ func ExampleBuildHLSSegmentBuildInput_videoSupport() {
 	fmt.Println(plan.VideoCopy, plan.Remux)
 	// Output: true false
 }
+
+func ExampleService_ProbeStream_videoConfiguration() {
+	svc, err := ffmpeg.New(context.Background(), ffmpeg.Config{})
+	if err != nil {
+		return
+	}
+	info, err := svc.ProbeStream(context.Background(), ffmpeg.ProbeStreamOptions{
+		URL: "movie.mkv", StreamType: ffmpeg.StreamFile, VideoConfigurationOnly: true,
+	})
+	if err == nil && info.VideoCodecString != "" {
+		fmt.Println(info.VideoCodecString)
+	}
+}

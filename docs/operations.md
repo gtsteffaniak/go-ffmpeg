@@ -7,6 +7,7 @@ High-level tasks on `Service`:
 | Task | Service method | Notes |
 |------|----------------|-------|
 | Probe stream | `ProbeStream`, `ProbeFile` | RTSP, HLS, file, HTTP |
+| Video configuration | `ProbeStream` with `VideoConfigurationOnly` | Local file, v:0 only. Empty `VideoCodecString` means unknown. Use the normal probe for audio and duration. |
 | Duration / dimensions | `GetMediaDuration`, `GetImageDimensions` | ffprobe |
 | Frame capture | `CaptureFrame`, `CaptureFrameFile` | JPEG/WebP/PNG to `io.Writer` or file (atomic); `AtSec` / `AtPercent`, fast or exact seek |
 | Screenshot | `Screenshot` | **Deprecated** — use `CaptureFrameFile`; kept for compatibility, not advertised |

@@ -78,3 +78,29 @@ func TestExtractSubtitleWindowReadBound(t *testing.T) {
 		}
 	}
 }
+
+func TestCodecFromRecord(t *testing.T) {
+	for _, tc := range []struct{ codec, dump, want string }{
+		{"av1", "\n00000000: 810d 4c00 0a0b  ..L...\n", "av01.0.13M.10"},
+		{"hevc", "00000000: 0101 6000 0000 9000 0000 0000 3cf0 00fc  ..", "hvc1.1.6.L60.90"},
+		{"h264", "00000000: 0142 c00c ffe1 0017 6742  ..", "avc1.42C00C"},
+		{"h264", "00000000: 0000 0001  ..", ""},
+		{"hevc", "00000000: 0101 6000", ""},
+		{"av1", "bad dump", ""},
+	} {
+		if got := codecFromRecord(tc.codec, tc.dump); got != tc.want {
+			t.Errorf("%s: got %q want %q", tc.codec, got, tc.want)
+		}
+	}
+}
+
+func TestVP9Identifier(t *testing.T) {
+	v := probeStreamEntry{CodecName: "vp9", Profile: "Profile 0", PixFmt: "yuv420p"}
+	if videoIdentifier(v) != "vp9" {
+		t.Fatal("missing 8-bit VP9 identifier")
+	}
+	v.PixFmt = "yuv420p10le"
+	if videoIdentifier(v) != "" {
+		t.Fatal("must not assume 8-bit support")
+	}
+}

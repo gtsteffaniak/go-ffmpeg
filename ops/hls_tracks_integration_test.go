@@ -45,6 +45,12 @@ func checkVODTracks(t *testing.T, video string, encoder []string, audio string, 
 	if err != nil || info.VideoCodec != video || info.AudioCodec != audio {
 		t.Fatalf("input: %+v, %v", info, err)
 	}
+	if opts.VideoSupported != nil {
+		config, err := probe.ProbeStream(ctx, runner, probe.ProbeStreamOptions{URL: input, StreamType: probe.StreamFile, VideoConfigurationOnly: true})
+		if err != nil || config.HasAudio || config.VideoCodecString == "" {
+			t.Fatalf("video-only configuration: %+v, %v", config, err)
+		}
+	}
 	plan := BuildHLSSegmentBuildInput(info, opts)
 	if plan.Remux != (audio == "aac") || plan.VideoCopy != (audio != "aac") {
 		t.Fatalf("unexpected pipeline: %+v", plan)
