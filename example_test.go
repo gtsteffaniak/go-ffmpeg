@@ -2,6 +2,7 @@ package ffmpeg_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 
@@ -116,5 +117,40 @@ func ExampleService_ConvertHEIC() {
 	})
 	if err != nil {
 		panic(err)
+	}
+}
+
+func ExampleBuildHLSSegmentBuildInput_av1() {
+	info := ffmpeg.StreamInfo{HasVideo: true, VideoCodec: "av1", HasAudio: true, AudioCodec: "ac3"}
+	// Existing v1 callers can opt in for AV1 without enabling other codecs.
+	opts := ffmpeg.HLSPipelineOptions{AllowAV1VideoCopy: true}
+	plan := ffmpeg.BuildHLSSegmentBuildInput(info, opts)
+	fmt.Println(plan.VideoCopy, plan.Remux)
+	info.VideoCodec = "hevc"
+	plan = ffmpeg.BuildHLSSegmentBuildInput(info, opts)
+	fmt.Println(plan.VideoCopy, plan.Remux)
+	// Output:
+	// true false
+	// false false
+}
+
+func ExampleBuildHLSSegmentBuildInput_videoSupport() {
+	supported := true
+	info := ffmpeg.StreamInfo{HasVideo: true, VideoCodec: "hevc", HasAudio: true, AudioCodec: "eac3"}
+	plan := ffmpeg.BuildHLSSegmentBuildInput(info, ffmpeg.HLSPipelineOptions{VideoSupported: &supported})
+	fmt.Println(plan.VideoCopy, plan.Remux)
+	// Output: true false
+}
+
+func ExampleService_ProbeStream_videoConfiguration() {
+	svc, err := ffmpeg.New(context.Background(), ffmpeg.Config{})
+	if err != nil {
+		return
+	}
+	info, err := svc.ProbeStream(context.Background(), ffmpeg.ProbeStreamOptions{
+		URL: "movie.mkv", StreamType: ffmpeg.StreamFile, VideoConfigurationOnly: true,
+	})
+	if err == nil && info.VideoCodecString != "" {
+		fmt.Println(info.VideoCodecString)
 	}
 }

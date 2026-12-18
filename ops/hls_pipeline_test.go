@@ -75,3 +75,42 @@ func TestAV1VideoCopyOptIn(t *testing.T) {
 		})
 	}
 }
+
+func TestVODAudioPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		codec          string
+		present, remux bool
+	}{
+		{"", false, true}, {"", true, false}, {" AAC ", true, true}, {"ac3", true, false}, {"eac3", true, false}, {"opus", true, false}, {"mp3", true, false}, {"flac", true, false},
+	} {
+		info := probe.StreamInfo{HasVideo: true, VideoCodec: "h264", HasAudio: tc.present, AudioCodec: tc.codec}
+		plan := BuildHLSSegmentBuildInput(info, HLSPipelineOptions{})
+		if plan.Remux != tc.remux || plan.VideoCopy == tc.remux || CanH264VideoCopy(info) != plan.VideoCopy {
+			t.Errorf("audio %q present=%t: %+v", tc.codec, tc.present, plan)
+		}
+	}
+}
+
+func TestNegotiatedVideoCopy(t *testing.T) {
+	yes, no := true, false
+	for _, codec := range []string{"hevc", "av1", "vp9", "h264"} {
+		info := probe.StreamInfo{HasVideo: true, VideoCodec: codec, Height: 1080, HasAudio: true, AudioCodec: "eac3"}
+		if !BuildHLSSegmentBuildInput(info, HLSPipelineOptions{VideoSupported: &yes}).VideoCopy {
+			t.Errorf("%s must retain video and convert audio", codec)
+		}
+		for _, opts := range []HLSPipelineOptions{
+			{VideoSupported: &no, AllowAV1VideoCopy: true},
+			{VideoSupported: &yes, MaxHeight: 720},
+			{VideoSupported: &yes, ForceVideoTranscode: true},
+		} {
+			if !NeedsFullVideoTranscode(info, opts) {
+				t.Errorf("%s ignored constraint %+v", codec, opts)
+			}
+		}
+	}
+	for _, codec := range []string{"", "theora", "unknown-h264"} {
+		if !NeedsFullVideoTranscode(probe.StreamInfo{HasVideo: true, VideoCodec: codec}, HLSPipelineOptions{VideoSupported: &yes}) {
+			t.Errorf("unexpected copy for %q", codec)
+		}
+	}
+}
